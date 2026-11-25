@@ -21,11 +21,11 @@ namespace CarShop.Controllers
         [Authorize]
         public async Task<IActionResult> Create([FromBody] CreatePostRequest createPostRequest)
         {
-            Claim claim= User.FindFirst("sub")!;
+            Claim claim = User.FindFirst("sub")!;
             int userId = int.Parse(claim.Value);
 
             int? postId = await _postService.CreatePostAsync(userId, createPostRequest);
-            if(postId == null)
+            if (postId == null)
             {
                 return Problem(statusCode: 400, title: "內容不可以為空");
             }
@@ -39,36 +39,85 @@ namespace CarShop.Controllers
             return Ok(result);
         }
 
-        [HttpGet("{id}")]
-        public async Task<IActionResult> GetPostDetail([FromRoute]int id)
+        [HttpGet("{postId}")]
+        public async Task<IActionResult> GetPostDetail([FromRoute] int postId)
         {
-            var result = await _postService.GetPostDetailAsync(id);
-            if(result == null)
+            var result = await _postService.GetPostDetailAsync(postId);
+            if (result == null)
             {
                 return Problem(statusCode: 404, title: "找不到該篇文章");
             }
             return Ok(result);
         }
 
-        [HttpPost("{id}/comments")]
+        [HttpPost("{postId}/comments")]
         [Authorize]
-        public async Task<IActionResult> CreateComment([FromBody] CreateCommentRequest createCommentRequest, [FromRoute] int id)
+        public async Task<IActionResult> CreateComment([FromBody] CreateCommentRequest createCommentRequest, [FromRoute] int postId)
         {
             Claim claim = User.FindFirst("sub")!;
             int userId = int.Parse(claim.Value);
 
+
+            int commentId = await _postService.CreateCommentAsync(postId, userId, createCommentRequest);
+            return Ok(commentId);
+        }
+
+        [HttpPut("{postId}")]
+        [Authorize]
+        public async Task<IActionResult> UpdatePost([FromBody] CreatePostRequest createPostRequest, [FromRoute] int postId)
+        {
+            Claim claim = User.FindFirst("sub")!;
+            int userId = int.Parse(claim.Value);
+
+            await _postService.UpdatePostAsync(postId, userId, createPostRequest);
+            return NoContent();    
+        }
+
+        [HttpPut("{postId}/comments/{commentId}")]
+        [Authorize]
+        public async Task<IActionResult> UpdateComment([FromBody] UpdateCommentRequest updateCommentRequest, [FromRoute] int postId, [FromRoute] int commentId)
+        {
+            Claim claim = User.FindFirst("sub")!;
+            int userId = int.Parse(claim.Value);
+
+            await _postService.UpdateCommentAsync(postId, commentId ,userId, updateCommentRequest);
+            return NoContent();
+        }
+
+        [HttpDelete("{postId}")]
+        [Authorize]
+        public async Task<IActionResult> DeletePost(int postId)
+        {
+            Claim claim = User.FindFirst("sub")!;
+            int userId = int.Parse(claim.Value);
+
+            await _postService.DeletePostAsync(postId,userId);
+            return NoContent();
+        }
+
+        [HttpDelete("{postId}/comments/{commentId}")]
+        [Authorize]
+        public async Task<IActionResult> DeleteComment(int postId, int commentId)
+        {
+            Claim claim = User.FindFirst("sub")!;
+            int userId = int.Parse(claim.Value);
+
+            await _postService.DeleteCommentAsync(postId, commentId, userId);
+            return NoContent();
+        }
+
+        [HttpPost("images")]
+        [Authorize]
+        public async Task<IActionResult> UploadFile(IFormFile? upload, CancellationToken ct) // 參數名稱必須叫 upload：CKEditor 上傳時的表單欄位名稱固定是 "upload"
+        {
             try
             {
-                int commentId = await _postService.CreateCommentAsync(id, userId, createCommentRequest);
-                return Ok(commentId);
-            }
-            catch(NotFoundException ex)
-            {
-                return Problem(statusCode: 404, title:ex.Message);
+                var url = await _postService.UploadImageAsync(upload, ct);
+                return Ok(new { url });
             }
             catch (BadRequestException ex)
             {
-                return Problem(statusCode: 400, title: ex.Message);
+                return BadRequest(new { error = new { message = ex.Message } });
             }
         }
     }

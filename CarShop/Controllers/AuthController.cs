@@ -22,23 +22,16 @@ namespace CarShop.Controllers
         [EnableRateLimiting("register")]
         public async Task<IActionResult> Register([FromBody] RegisterRequest registerRequest)
         {
-            try
-            {
-                TokenResult res = await _authService.RegisterAsync(registerRequest);
-                return Ok(res);
-            }
-            catch(ConflictException ex)
-            {
-                return Problem(statusCode: 409, title: ex.Message);
-            }
+            TokenResult res = await _authService.RegisterAsync(registerRequest);
+            return Ok(res);
         }
 
         [HttpPost("login")]
         [EnableRateLimiting("login")]
         public async Task<IActionResult> Login([FromBody] LoginRequest loginRequest)
         {
-            var tmp = await _authService.LoginAsync(loginRequest);  
-            if ( tmp == null)
+            var tmp = await _authService.LoginAsync(loginRequest);
+            if (tmp == null)
             {
                 return Problem(statusCode: 401, title: "Email 或密碼錯誤");
             }
