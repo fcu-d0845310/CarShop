@@ -59,13 +59,14 @@ namespace CarShop.Services
         }
 
         
-        public async Task<TokenResult?> LoginAsync(LoginRequest loginRequest)
+        public async Task<TokenResult> LoginAsync(LoginRequest loginRequest)
         {
             User? user = await _appDbContext.Users.Where(u => u.Email == loginRequest.Email && u.AuthProvider == AuthProvider.Local).FirstOrDefaultAsync();
 
+            // 不分「帳號不存在」和「密碼錯誤」，避免透露帳號是否存在
             if (user == null || user.Password is null || !BCrypt.Net.BCrypt.Verify(loginRequest.Password, user.Password))
             {
-                return null;
+                throw new UnauthorizedException("Email 或密碼錯誤");
             }
 
             user.LastLoginAt = DateTime.UtcNow;

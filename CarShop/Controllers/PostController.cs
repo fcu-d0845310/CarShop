@@ -24,11 +24,7 @@ namespace CarShop.Controllers
             Claim claim = User.FindFirst("sub")!;
             int userId = int.Parse(claim.Value);
 
-            int? postId = await _postService.CreatePostAsync(userId, createPostRequest);
-            if (postId == null)
-            {
-                return Problem(statusCode: 400, title: "內容不可以為空");
-            }
+            int postId = await _postService.CreatePostAsync(userId, createPostRequest);
             return Ok(postId);
         }
 
@@ -43,10 +39,6 @@ namespace CarShop.Controllers
         public async Task<IActionResult> GetPostDetail([FromRoute] int postId)
         {
             var result = await _postService.GetPostDetailAsync(postId);
-            if (result == null)
-            {
-                return Problem(statusCode: 404, title: "找不到該篇文章");
-            }
             return Ok(result);
         }
 

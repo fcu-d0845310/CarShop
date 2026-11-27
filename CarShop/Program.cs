@@ -63,6 +63,8 @@ builder.Services.AddSingleton<IFileStorage, LocalFileStorage>();
 //註冊service
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<PostService>();
+builder.Services.AddScoped<CarService>();
+builder.Services.AddScoped<BranchService>();
 //RateLimit
 builder.Services.AddRateLimiter(options =>
 {

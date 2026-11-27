@@ -30,12 +30,8 @@ namespace CarShop.Controllers
         [EnableRateLimiting("login")]
         public async Task<IActionResult> Login([FromBody] LoginRequest loginRequest)
         {
-            var tmp = await _authService.LoginAsync(loginRequest);
-            if (tmp == null)
-            {
-                return Problem(statusCode: 401, title: "Email 或密碼錯誤");
-            }
-            return Ok(tmp);
+            TokenResult res = await _authService.LoginAsync(loginRequest);
+            return Ok(res);
         }
     }
 }

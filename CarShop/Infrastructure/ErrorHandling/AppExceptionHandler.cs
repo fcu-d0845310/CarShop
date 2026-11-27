@@ -30,6 +30,10 @@ namespace CarShop.Infrastructure.ErrorHandling
                     statusCode = 409;
                     break;
 
+                case UnauthorizedException:
+                    statusCode = 401;
+                    break;
+
                 case ForbiddenException:
                     statusCode = 403;
                     break;

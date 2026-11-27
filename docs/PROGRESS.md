@@ -1,6 +1,6 @@
 # CarShop 開發進度（給 Claude 接手用）
 
-> 最後更新：2026-11-25
+> 最後更新：2026-11-27
 > 換電腦或使用網頁版 Claude 時，先讀這份檔案，再讀 `CLAUDE.md`、`docs/REQUIREMENTS.md`、`docs/ARCHITECTURE.md`。
 
 ## 一、協作方式（重要）
@@ -17,7 +17,7 @@
 **已完成**
 - JWT：`JwtHelper`（Singleton），`sub` claim 存 userId，`MapInboundClaims = false`
 - `POST /api/auth/register`、`POST /api/auth/login`
-  - 登入失敗時 `LoginAsync` 回傳 `null`，Controller 回 401
+  - 登入失敗時 `LoginAsync` 丟 `UnauthorizedException` → 401
   - Email 或身分證重複 → `ConflictException` → 409
 - 身分證
   - `TWIdAttribute`：格式和檢查碼驗證
@@ -31,12 +31,49 @@
 - 步驟 7 測試：TWId／IDHasher／IDEncryptor／JwtHelper 的單元測試、整合測試
 - 之後：`Program.cs` 的 NameClaimType／RoleClaimType；Google 登入要拒絕已被 Local 帳號使用的 Email
 
+## 二之一、車輛瀏覽（API 完成並用 curl 測試）
+
+| API | 說明 |
+|---|---|
+| `GET /api/cars` | ✅ 列表，只顯示 Available；篩選 keyword（「品牌 車型」）、branchId、brand、minPrice／maxPrice（售價）、fuelType、transmission、seats；分頁預設 20、最大 50 |
+| `GET /api/cars/{carId}` | ✅ 詳情＋全部圖片（主圖在前），Sold 或不存在 → 404；Reserved、PendingPayment 照常顯示並回傳 status；含分店名稱、地址、電話 |
+| `GET /api/brands` | ✅ 字串陣列，只列有 Available 車的品牌，依字母排序；寫在 `CarController`，路由 `[HttpGet("/api/brands")]` |
+| `GET /api/branches` | ✅ id、name、address、phone，依 Id 排序，不分頁（`BranchService`、`BranchController`） |
+
+**已決定的規則**
+- sort：`newest`（預設，CreatedAt）、`price_asc`、`price_desc`、`mileage_asc`、`year_desc`，最後都加 `ThenByDescending(Id)`；sort 值直接寫字串，不建常數
+- fuelType／transmission／sort 用 `AllowedValues` 檢查（要列 `null`），不合法 → 400；價格負數 → 400；minPrice > maxPrice → 400
+- 「只顯示 Available」直接寫在 Service 的 Where，不建 `WhereAvailable` 擴充方法
+- 篩選一個條件一個 if
+- 列表的圖片：主圖優先，沒有主圖拿 Id 最小的，沒有圖片 → null；不回傳 CostPrice
+- 詳情的 `Images` 是 `List<CarImageItem>`（url、isPrimary），沒有圖片是空陣列；`CarDetail` 不繼承 `CarListItem`
+
+**未驗證**：測試資料的車全是 Available，「列表排除非 Available」「詳情 Sold → 404、Reserved 回傳 status」要在整合測試補
+
+## 二之二、收藏（討論中，尚未決定，先不寫）
+
+資料表 `UserFavorites` 沒有 Id，主鍵是 `(UserId, CarId)`，是「我的收藏集合」而不是一筆筆有 Id 的資料。
+
+**待開發者決定**（括號內為 Claude 的建議）
+1. API 設計
+   - 方案 A（建議）：`GET /api/me/favorites`、`PUT /api/me/favorites/{carId}`（冪等加入）、`DELETE /api/me/favorites/{carId}`
+   - 方案 B（`REQUIREMENTS.md` 目前的寫法）：`GET /api/me/favorites`、`POST`／`DELETE /api/cars/{carId}/favorite`
+   - 選 A 要更新 `REQUIREMENTS.md` 的 API 清單
+2. 重複加入：409 或 204（建議 204）
+3. 移除沒收藏的車：404 或 204（建議 204）
+4. 不存在或 Sold 的車不能加入 → 404？Reserved 可以收藏？（建議是）
+5. 清單顯示全部收藏（含 Sold）並回傳 status？（建議是，需求寫「查看收藏清單與車輛目前狀態」）
+6. 清單分頁？（建議第一版不分頁，依收藏時間新到舊）
+7. 命名：`FavoriteController` 或 `FavoriteCarController`（建議前者，對應資料表 `UserFavorites`）
+
+**檔案規劃**：`Controllers/FavoriteController.cs`（`[Authorize]`）、`Services/FavoriteService.cs`、`Dtos/Favorite/FavoriteItem.cs`；依功能分 Controller，`/api/me` 個人資料另外放
+
 ## 三、里程碑 4：論壇（API 全部完成並測試）
 
 | API | 說明 |
 |---|---|
 | `POST /api/posts` | [登入] 發文，回傳 Id |
-| `GET /api/posts` | 列表，分頁＋篩選（carId、category），pageSize 最大 50 |
+| `GET /api/posts` | 列表，分頁＋篩選（keyword、carId、category），pageSize 最大 50；keyword 比對標題或「品牌 車型」，最多 50 字 |
 | `GET /api/posts/{postId}` | 詳情＋兩層留言，找不到回 404 |
 | `PUT /api/posts/{postId}` | [登入] 編輯，本人才可以，否則 403 |
 | `DELETE /api/posts/{postId}` | [登入] 刪除，連同所有留言 |
@@ -66,7 +103,8 @@
 ## 四、共通做法
 
 - **錯誤處理**：Service 丟自訂例外，由全域的 `Infrastructure/ErrorHandling/AppExceptionHandler` 轉成 Problem Details，Controller 不寫 try/catch
-  - `NotFoundException` 404、`BadRequestException` 400、`ConflictException` 409、`ForbiddenException` 403
+  - 2026-11-27 已統一：Service 不再用「回傳 null」表示錯誤，回傳型別不加 `?`；Controller 不判斷 null、不用 `Problem(...)`
+  - `NotFoundException` 404、`BadRequestException` 400、`ConflictException` 409、`ForbiddenException` 403、`UnauthorizedException` 401
   - 例外：圖片上傳在 Controller 自己 catch，回 CKEditor 的格式
 - **時間**：資料庫讀出的 DateTime 沒有時區，每個輸出 DateTime 的投影都要寫 `DateTime.SpecifyKind(x, DateTimeKind.Utc)`，JSON 才會有 `Z`
 - 查詢用 `Select` 投影（不用 `Include`），唯讀查詢加 `AsNoTracking()`；要修改或刪除的查詢不加

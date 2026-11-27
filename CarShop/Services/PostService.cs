@@ -19,7 +19,7 @@ namespace CarShop.Services
             _appDbContext = appDbContext;
             _fileStorage = fileStorage;
         }
-        public async Task<int?> CreatePostAsync(int userId, CreatePostRequest createPostRequest)
+        public async Task<int> CreatePostAsync(int userId, CreatePostRequest createPostRequest)
         {
             if(createPostRequest.CarId != null)
             {
@@ -32,7 +32,7 @@ namespace CarShop.Services
 
             if(checkResult == null)
             {
-                return null;
+                throw new BadRequestException("文章內容不可為空");
             }
             CarPost p = new CarPost
             {
@@ -49,7 +49,7 @@ namespace CarShop.Services
             return p.Id;
         }
 
-        public async Task<PostDetail?> GetPostDetailAsync(int postId)
+        public async Task<PostDetail> GetPostDetailAsync(int postId)
         {
            var post =  await _appDbContext.CarPosts.AsNoTracking()
                 .Where(p => p.Id == postId)
@@ -68,7 +68,7 @@ namespace CarShop.Services
                 .FirstOrDefaultAsync();
             if(post == null)
             {
-                return null;
+                throw new NotFoundException("找不到該篇文章");
             }
 
             var comments = await _appDbContext.CarPostComments.AsNoTracking()
@@ -117,6 +117,15 @@ namespace CarShop.Services
 
             //組合查詢條件
             var query = _appDbContext.CarPosts.AsNoTracking();
+
+            if (!string.IsNullOrWhiteSpace(postQuery.Keyword))
+            {
+                string keyword = postQuery.Keyword.Trim();
+                // 車名是品牌和車型接起來，輸入 Toyota、Altis、Toyota Altis 都找得到
+                query = query.Where(p => p.Title.Contains(keyword)
+                    || (p.Car != null && (p.Car.Brand + " " + p.Car.Model).Contains(keyword)));
+            }
+
             if(postQuery.CarId != null)
             {
                 query = query.Where(c => c.CarId == postQuery.CarId);
