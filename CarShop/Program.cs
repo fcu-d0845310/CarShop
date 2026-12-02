@@ -65,6 +65,7 @@ builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<PostService>();
 builder.Services.AddScoped<CarService>();
 builder.Services.AddScoped<BranchService>();
+builder.Services.AddScoped<FavoriteService>();
 //RateLimit
 builder.Services.AddRateLimiter(options =>
 {

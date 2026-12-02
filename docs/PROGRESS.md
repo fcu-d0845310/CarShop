@@ -1,6 +1,6 @@
 # CarShop 開發進度（給 Claude 接手用）
 
-> 最後更新：2026-11-27
+> 最後更新：2026-12-02
 > 換電腦或使用網頁版 Claude 時，先讀這份檔案，再讀 `CLAUDE.md`、`docs/REQUIREMENTS.md`、`docs/ARCHITECTURE.md`。
 
 ## 一、協作方式（重要）
@@ -50,23 +50,27 @@
 
 **未驗證**：測試資料的車全是 Available，「列表排除非 Available」「詳情 Sold → 404、Reserved 回傳 status」要在整合測試補
 
-## 二之二、收藏（討論中，尚未決定，先不寫）
+## 二之二、收藏（API 完成並用 curl 測試）
 
-資料表 `UserFavorites` 沒有 Id，主鍵是 `(UserId, CarId)`，是「我的收藏集合」而不是一筆筆有 Id 的資料。
+| API | 說明 |
+|---|---|
+| `GET /api/me/favorites` | [登入] 我的收藏，排除 Sold，依收藏時間新到舊，不分頁 |
+| `PUT /api/me/favorites/{carId}` | [登入] 加入收藏 |
+| `DELETE /api/me/favorites/{carId}` | [登入] 移除收藏 |
 
-**待開發者決定**（括號內為 Claude 的建議）
-1. API 設計
-   - 方案 A（建議）：`GET /api/me/favorites`、`PUT /api/me/favorites/{carId}`（冪等加入）、`DELETE /api/me/favorites/{carId}`
-   - 方案 B（`REQUIREMENTS.md` 目前的寫法）：`GET /api/me/favorites`、`POST`／`DELETE /api/cars/{carId}/favorite`
-   - 選 A 要更新 `REQUIREMENTS.md` 的 API 清單
-2. 重複加入：409 或 204（建議 204）
-3. 移除沒收藏的車：404 或 204（建議 204）
-4. 不存在或 Sold 的車不能加入 → 404？Reserved 可以收藏？（建議是）
-5. 清單顯示全部收藏（含 Sold）並回傳 status？（建議是，需求寫「查看收藏清單與車輛目前狀態」）
-6. 清單分頁？（建議第一版不分頁，依收藏時間新到舊）
-7. 命名：`FavoriteController` 或 `FavoriteCarController`（建議前者，對應資料表 `UserFavorites`）
+**已決定的規則**（2026-12-02）
+- 車輛不存在或 Sold → 404；Reserved、PendingPayment 可以收藏
+- 重複加入 → 409（前端按鈕也會 disable）
+- 上限 10 台，超過 → 409；計算數量時**排除 Sold**
+- 收藏的車被賣出：不刪資料，GET 清單時過濾 Sold（GET 不做刪除）
+- 移除沒收藏的車 → 204（`ExecuteDeleteAsync`，不檢查筆數）
+- 上限寫在 `FavoriteService.MaxFavorites`
 
-**檔案規劃**：`Controllers/FavoriteController.cs`（`[Authorize]`）、`Services/FavoriteService.cs`、`Dtos/Favorite/FavoriteItem.cs`；依功能分 Controller，`/api/me` 個人資料另外放
+**未驗證**：測試資料沒有 Sold 的車，「清單排除 Sold」「Sold 不計入上限」「Sold → 404」要在整合測試補
+
+**檔案**：`Controllers/FavoriteController.cs`（`[Authorize]` 加在類別上）、`Services/FavoriteService.cs`、`Dtos/Favorite/FavoriteItem.cs`（`Id` 是車輛 Id）；依功能分 Controller，`/api/me` 個人資料另外放
+
+**開發資料庫**：curl 測試註冊了帳號 `favtest…@example.com`（FavTest），留有 10 筆收藏
 
 ## 三、里程碑 4：論壇（API 全部完成並測試）
 
@@ -114,5 +118,6 @@
 ## 五、待辦
 
 - `Program.cs` 被刪掉的兩段註解（DbContext、JwtBearer「延後讀取設定，整合測試的覆寫才會生效」）建議加回來
-- 里程碑 1 的未完成項目（見第二節）
+- 里程碑 1 的未完成項目（見第二節）：Google 登入、`/api/me` 個人資料（含身分證遮罩）、reCAPTCHA、測試
+- 整合測試要補：車輛瀏覽、收藏中與 Sold／Reserved 有關的情況
 - 其他里程碑：依 `docs/REQUIREMENTS.md`

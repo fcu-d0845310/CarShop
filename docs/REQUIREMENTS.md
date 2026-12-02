@@ -383,9 +383,9 @@
 
 | 方法 | 路徑 | 說明 |
 |---|---|---|
-| GET | `/api/me/favorites` | [登入] 我的收藏 |
-| POST | `/api/cars/{id}/favorite` | [登入] 加入收藏 |
-| DELETE | `/api/cars/{id}/favorite` | [登入] 移除收藏 |
+| GET | `/api/me/favorites` | [登入] 我的收藏（不含已售出，依收藏時間新到舊，不分頁） |
+| PUT | `/api/me/favorites/{carId}` | [登入] 加入收藏（重複 409；上限 10 台，已售出不計） |
+| DELETE | `/api/me/favorites/{carId}` | [登入] 移除收藏 |
 
 ### 申請類
 
