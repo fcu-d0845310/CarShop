@@ -66,6 +66,10 @@ builder.Services.AddScoped<PostService>();
 builder.Services.AddScoped<CarService>();
 builder.Services.AddScoped<BranchService>();
 builder.Services.AddScoped<FavoriteService>();
+builder.Services.AddScoped<MeService>();
+builder.Services.AddScoped<ReservationService>();
+builder.Services.AddScoped<OfferService>();
+builder.Services.AddScoped<TradeInService>();
 //RateLimit
 builder.Services.AddRateLimiter(options =>
 {

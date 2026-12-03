@@ -1,7 +1,17 @@
 # CarShop 開發進度（給 Claude 接手用）
 
-> 最後更新：2026-12-02
+> 最後更新：2026-12-03
 > 換電腦或使用網頁版 Claude 時，先讀這份檔案，再讀 `CLAUDE.md`、`docs/REQUIREMENTS.md`、`docs/ARCHITECTURE.md`。
+
+## 〇、整體狀態總覽（2026-12-03）
+
+- **API 完成 23 支**：Email 註冊／登入、`/api/me`、車輛／品牌／分店、收藏、預約／議價／賣車申請（里程碑 2 全部）、論壇（里程碑 4 全部）
+- **API 未做（都需要串外部服務）**
+  - Google 登入：`google/authorize-url`、`google/callback`、`complete-profile`（加上「未補填 → 403」全域檢查）
+  - 里程碑 3 線上付訂（綠界）：`POST /api/orders`、`GET /api/me/orders`、`GET /api/orders/{orderNo}`、`ecpay/notify`、`ecpay/return`，以及釋放逾時訂單的背景工作
+- **非 API 的收尾**：reCAPTCHA、手機格式（#29）、安全標頭（CSP、nosniff）、測試（目前 6 個）、API 文件（見待辦）
+- **前端（Vue）**：尚未開始，後端完成後建立
+- 2026-12-03 開發者決定：上面的項目先都不做，暫停在這裡
 
 ## 一、協作方式（重要）
 
@@ -26,7 +36,7 @@
 - Rate limiting：每個 IP，login 每分鐘 10 次、register 每分鐘 5 次，超過回 429 + `Retry-After`
 
 **未完成**
-- 5-4 身分證遮罩：等寫 `/api/me` 時再做
+- 5-4 身分證遮罩：✅ 已完成（`IDMasker`，見二之三）
 - 6-2 reCAPTCHA：先跳過。待決定：在 Controller 驗證、`Recaptcha:UseFake` 開關、`Recaptcha:Hostname`
 - 步驟 7 測試：TWId／IDHasher／IDEncryptor／JwtHelper 的單元測試、整合測試
 - 之後：`Program.cs` 的 NameClaimType／RoleClaimType；Google 登入要拒絕已被 Local 帳號使用的 Email
@@ -71,6 +81,96 @@
 **檔案**：`Controllers/FavoriteController.cs`（`[Authorize]` 加在類別上）、`Services/FavoriteService.cs`、`Dtos/Favorite/FavoriteItem.cs`（`Id` 是車輛 Id）；依功能分 Controller，`/api/me` 個人資料另外放
 
 **開發資料庫**：curl 測試註冊了帳號 `favtest…@example.com`（FavTest），留有 10 筆收藏
+
+## 二之三、個人資料 `/api/me`（API 完成並用 curl 測試，2026-12-03）
+
+**檔案**：`Controllers/MeController.cs`（`[Authorize]` 在類別上）、`Services/MeService.cs`、`Dtos/Me/`、`Infrastructure/Security/IDMasker.cs`
+
+**curl 已驗證**：無 token → 401；GET 回傳遮罩身分證；PUT 成功回傳更新後資料，name／phone／address 會 `Trim()`；欄位空白或過長 → 400
+
+**未驗證**：未補填的 Google 會員 PUT → 403（要等 Google 登入或整合測試）
+
+**已決定（2026-12-03）**：維持現狀，驗證在 `Trim()` 之前執行（`" 0987654321 "` 會因 `MaxLength(10)` 回 400），由前端送出前去空白，後端 `Trim()` 只是保險；註冊不加 `Trim()`
+
+**開發資料庫**：curl 測試註冊了帳號 `metest…@example.com`（Id 3002）
+
+**已決定的規則**（2026-12-03）
+- `GET /api/me` 回傳：`id`、`email`、`name`、`phone`、`address`、`identityNumber`（遮罩）、`authProvider`、`isProfileCompleted`；不回傳 createdAt
+  - `id` 供前端比對文章／留言的 `authorId`
+  - Google 會員未補填時 phone、address、identityNumber 為 null
+- 遮罩：先解密，保留前 3 碼與後 3 碼，中間 4 個 `*`（`A12****789`）；寫成 `Infrastructure/Security/IDMasker.Mask(string)`（static，純邏輯，之後補單元測試）
+- `PUT /api/me` 只能改 name、phone、address，三個都必填，長度沿用 `RegisterRequest`；Email、身分證不能改；手機格式暫不加檢查
+- 未補填（`IsProfileCompleted = false`）時 PUT → 403，補填只走 `complete-profile`；GET 一律可用
+- PUT 成功回傳更新後的個人資料（同 GET 的格式）
+- 檔案：`Controllers/MeController.cs`、`Services/MeService.cs`、`Dtos/Me/MeProfile.cs`、`Dtos/Me/UpdateMeRequest.cs`
+
+## 二之四、里程碑 2：預約賞車（API 完成並用 curl 測試，2026-12-03）
+
+**檔案**：`Controllers/ReservationController.cs`（`[Authorize]` 在類別上）、`Services/ReservationService.cs`、`Dtos/Reservation/`
+
+**curl 已驗證**：無 token → 401；成功回傳 Id；`+08:00` 正確轉成 UTC；重複 Pending → 409；過去時間、超過 60 天 → 400；缺 reservationDate、carId 為 0 → 400；車輛不存在 → 404；清單回傳 carStatus、分店地址
+
+**未驗證**：Sold → 404、Reserved／PendingPayment → 409（測試資料沒有這些狀態的車，要在整合測試補）
+
+**開發資料庫**：curl 測試帳號 metest（Id 3002）對車輛 15 有一筆 Pending 預約
+
+順序：預約 → 議價 → 賣車申請（multipart，用 `IFileStorage`）
+
+**已決定的規則**（2026-12-03）
+- 只有 `Available` 可預約；`PendingPayment`、`Reserved` → 409「此車輛目前無法預約」；Sold 或不存在 → 404
+- 預約時間：至少 1 小時後、最遠 60 天內；不檢查營業時間
+- Request 時間欄位用 `DateTimeOffset`（前端送 ISO＋時區），後端轉 UTC 儲存；輸出照例 `SpecifyKind(..., Utc)`
+- 同一會員對同一台車已有 Pending 預約 → 409（先 `AnyAsync` 檢查）
+- `POST /api/reservations` 回傳新的 Id（同論壇發文）
+- `GET /api/me/reservations`：id、reservationDate、status、createdAt、carId、品牌、車型、年份、carStatus（查詢時 JOIN 取車輛目前狀態，不另存、不排程）、主圖、分店名稱、地址；Sold 的車照樣列出；依 CreatedAt 新到舊；不分頁
+- `ReservationController` 放兩支：`POST /api/reservations`、`[HttpGet("/api/me/reservations")]`（絕對路由）
+- 「未補填 → 403」全域檢查延後到做 Google 登入時
+- **不檢查時段重疊**：不同會員預約同一台車、同一時間都會成功，第一版由後台人工處理（預約定位是「申請、審核中」）
+  - 之後做後台時再考慮：加入「已確認」狀態（改 `CK_Reservations_Status`，不需重新 scaffold，因為 scaffold 不讀 CHECK 約束）、改成固定時段（要改 REQUIREMENTS #10）、查詢已占用時段的 API、前端反灰；後端只和「已確認」的預約比對
+- 時間範圍寫成常數 `ReservationService.MinHoursAhead`、`MaxDaysAhead`
+
+## 二之五、里程碑 2：議價（API 完成並用 curl 測試，2026-12-03）
+
+| API | 說明 |
+|---|---|
+| `POST /api/offers` | [登入] 出價，回傳 Id |
+| `GET /api/me/offers` | [登入] 我的議價 |
+
+**已決定的規則**
+- 與預約相同：只有 `Available` 可議價，其他 → 409；Sold 或不存在 → 404；同一會員同一台車已有 Pending → 409
+- 出價 > 0（DTO `[Range(1, int.MaxValue)]`）、且 < 售價（Service 檢查，等於售價也擋）→ 400
+- 第一版不做修改出價（不做 PUT，`UpdatedAt` 不使用）
+- 清單：Sold 照樣列出、帶 `CarStatus` 與目前售價 `SellingPrice`（讓會員比較出價）；依 CreatedAt 新到舊；不分頁
+- 檔案：`Controllers/OfferController.cs`、`Services/OfferService.cs`、`Dtos/Offer/`
+
+**curl 已驗證**：無 token → 401；等於售價 → 400；出價 0 → 400；成功回傳 Id；重複 → 409；車輛不存在 → 404；清單含 sellingPrice、carStatus
+
+**未驗證**：Sold → 404、Reserved／PendingPayment → 409（整合測試補）
+
+**索引檢查**（2026-12-03）
+- 重複檢查 `AnyAsync(UserId, CarId, Status == Pending)` 對應篩選唯一索引 `UX_Offers_UserId_CarId_Pending`／`UX_Reservations_UserId_CarId_Pending`。常數是 `const`，EF 產生字面值 `N'Pending'`（已從 log 確認），SQL Server 才能使用篩選索引；若改成變數會變成參數，篩選索引可能用不到
+- 清單 `Where(UserId)` 走 `IX_*_UserId`；JOIN Cars／Branches 走主鍵；主圖子查詢走 `IX_CarImages_CarId`
+- 未加的索引（資料量小，暫不加；改 schema 需開發者同意）：`Cars.Status`（車輛列表）、`CarPosts.CreatedAt`（文章列表排序）
+
+## 二之六、里程碑 2：賣車申請（API 完成並用 curl 測試，2026-12-03）
+
+| API | 說明 |
+|---|---|
+| `POST /api/trade-ins` | [登入] `multipart/form-data`：brand、model、productionYear、mileage、expectedPrice、images（可重複，1～10 張），回傳 Id |
+| `GET /api/me/trade-ins` | [登入] 我的賣車申請，含圖片網址陣列 `images`（依 Id 排序）；依 CreatedAt 新到舊；不分頁 |
+
+**已決定的規則**
+- 圖片存放同論壇：`IFileStorage` → `wwwroot/uploads/{yyyy}/{MM}/{guid}.ext`，**公開**（有網址就看得到，GUID 難猜；第一版接受，換雲端儲存時再改私有）
+- 圖片檢查抽成共用的 `Infrastructure/Storage/ImageValidator.ValidateAsync`（只檢查不存檔，回傳副檔名）；`PostService.UploadImageAsync` 改用它（重構前後論壇上傳 8 個情境 curl 結果完全相同）
+- 流程：先檢查全部圖片 → 全部通過才存檔 → 申請與 `TradeInImages` 一次 `SaveChangesAsync`；格式錯誤不會留下檔案；存檔途中 IO 失敗留下的檔案第一版不清理（同論壇）
+- `[RequestSizeLimit(55MB)]` 只加在這支 API（預設約 28.6MB 不夠 10 × 5MB）
+- 欄位：Brand／Model 必填最多 50 字；ProductionYear 1950～今年（Service 檢查，常數 `MinProductionYear`）；Mileage ≥ 0；ExpectedPrice ≥ 1；數字欄位用 `int?` + `[Required]`（沒傳 → 400，不會變成 0）
+- 錯誤格式用一般 Problem Details（不是 CKEditor 格式），Controller 不寫 try/catch
+- **第一版不加速率限制**（2026-12-03 決定）：需登入、可追查帳號；正式上線或硬碟用量異常時再考慮「每會員每小時 N 次」或「審核中最多 N 筆」
+
+**curl 已驗證**：無 token → 401；2 張成功（硬碟多 2 個檔）；0 張、11 張 → 400；年份 1900、明年 → 400；缺數字欄位 → 400；里程 0 → 成功；2 張正常＋1 張假圖 → 400 且**硬碟沒有多任何檔案**；6 張 4.9MB（約 29MB）→ 成功；單張超過 5MB → 400；清單含圖片陣列
+
+**開發資料庫／硬碟**：metest 有 3 筆賣車申請；`wwwroot/uploads/` 有 curl 測試上傳的檔案（不進 git，可手動刪除）
 
 ## 三、里程碑 4：論壇（API 全部完成並測試）
 
@@ -118,6 +218,10 @@
 ## 五、待辦
 
 - `Program.cs` 被刪掉的兩段註解（DbContext、JwtBearer「延後讀取設定，整合測試的覆寫才會生效」）建議加回來
-- 里程碑 1 的未完成項目（見第二節）：Google 登入、`/api/me` 個人資料（含身分證遮罩）、reCAPTCHA、測試
+- **安全標頭尚未設定**：REQUIREMENTS／ARCHITECTURE 要求 CSP；上傳的圖片只檢查開頭位元組，建議一併加 `X-Content-Type-Options: nosniff`（待討論）
+- **手機格式（REQUIREMENTS 第 9 節 #29）**：只存數字、10 碼、`09` 開頭；收到連字號或空白先移除再驗證。註冊與 `PUT /api/me` 都要改（里程碑 2 告一段落後處理）
+- 里程碑 1 的未完成項目（見第二節）：Google 登入（含 complete-profile）、reCAPTCHA、測試（含 IDMasker 單元測試）
 - 整合測試要補：車輛瀏覽、收藏中與 Sold／Reserved 有關的情況
+- **CORS 尚未設定**：`Program.cs` 沒有 CORS；開始做 Vue 前端時（例：`localhost:5173` 呼叫 `localhost:5054`）要設定，**只允許前端網址**（用設定檔，開發／正式環境不同）。本專案 JWT 放 localStorage＋`Authorization` header、不使用 Cookie，所以不需防 CSRF；若之後改用 Cookie（例：Refresh Token），就必須加 `SameSite`／Antiforgery
+- **API 文件**：`REQUIREMENTS.md` 第 7 節只有端點清單且部分過時（`/api/cars`、`/api/posts` 沒列 keyword／pageSize；第 9 節 #6「論壇第一版不做刪除」與已完成的 DELETE 不一致）；Swagger（`/swagger`）沒有說明、回應碼、JWT 授權按鈕；request／response／錯誤碼散在本檔各節（待討論）
 - 其他里程碑：依 `docs/REQUIREMENTS.md`

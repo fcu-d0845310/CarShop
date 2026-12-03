@@ -302,40 +302,11 @@ namespace CarShop.Services
         // 上傳文章圖片檢查通過後存檔 回傳圖片網址 檢查失敗回傳BadRequestException
         public async Task<string> UploadImageAsync(IFormFile? file, CancellationToken ct)
         {
-            var allowedExtensions = new[] { ".jpg", ".jpeg", ".png", ".webp" };
+            // 大小、副檔名、Magic Number 的檢查移到共用的 ImageValidator（賣車申請也會用）
+            string extension = await ImageValidator.ValidateAsync(file, ct);
 
-            // 少於 12 bytes 不可能是圖片
-            if (file == null || file.Length < 12)
-            {
-                throw new BadRequestException("請選擇圖片");
-            }
-
-            if(file.Length > 5 * 1024 * 1024)
-            {
-                throw new BadRequestException("檔案最多 5MB");
-            }
-
-            string extension = Path.GetExtension(file.FileName).ToLowerInvariant();
-
-            if(!allowedExtensions.Contains(extension))
-            {
-                throw new BadRequestException("不支援的檔案格式");
-            }
-
-            // 讀出檔案開頭的 12 bytes（Magic Number)確認內容真的是圖片
-            byte[] header = new byte[12];
-            await using (var stream = file.OpenReadStream())
-            {
-                await stream.ReadExactlyAsync(header, ct);
-            }
-
-            if (!IsValidImage(header, extension))
-            {
-                throw new BadRequestException("檔案內容不是有效的圖片");
-            }
-
-            // 上面的 stream 已經讀過開頭了，重新開一次，才能從頭完整存檔
-            await using var saveStream = file.OpenReadStream();
+            // 檢查時已經讀過開頭了，重新開一次，才能從頭完整存檔；通過檢查代表 file 不是 null
+            await using var saveStream = file!.OpenReadStream();
             return await _fileStorage.SaveAsync(saveStream, extension, ct);
         }
 
@@ -368,30 +339,6 @@ namespace CarShop.Services
             }
 
             return returnContent;
-        }
-
-        // 依照副檔名比對檔案開頭的位元組，副檔名和實際內容必須是同一種格式
-        private static bool IsValidImage(byte[] header, string extension)
-        {
-            switch (extension)
-            {
-                // JPG：FF D8 FF
-                case ".jpg":
-                case ".jpeg":
-                    return header.AsSpan(0, 3).SequenceEqual(new byte[] { 0xFF, 0xD8, 0xFF });
-
-                // PNG：89 50 4E 47 0D 0A 1A 0A（中間 50 4E 47 就是 "PNG"）
-                case ".png":
-                    return header.AsSpan(0, 8).SequenceEqual(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A });
-
-                // WEBP：第 0～3 bytes 是 "RIFF"，第 8～11 bytes 是 "WEBP"（中間 4～7 bytes 是檔案大小，每張不同）
-                case ".webp":
-                    return header.AsSpan(0, 4).SequenceEqual("RIFF"u8)
-                        && header.AsSpan(8, 4).SequenceEqual("WEBP"u8);
-
-                default:
-                    return false;
-            }
         }
     }
 }
