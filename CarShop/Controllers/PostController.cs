@@ -35,6 +35,25 @@ namespace CarShop.Controllers
             return Ok(result);
         }
 
+        [HttpGet("/api/me/posts")]   // 開頭是/，不接在 api/posts 後面
+        [Authorize]
+        public async Task<IActionResult> GetMyPosts([FromQuery] int page = 1, [FromQuery] int pageSize = 20)
+        {
+            Claim claim = User.FindFirst("sub")!;
+            int userId = int.Parse(claim.Value);
+
+            var result = await _postService.GetMyPostsAsync(userId, page, pageSize);
+            return Ok(result);
+        }
+
+        
+        [HttpGet("brands")]
+        public async Task<IActionResult> GetBrands()
+        {
+            var brands = await _postService.GetBrandsAsync();
+            return Ok(brands);
+        }
+
         [HttpGet("{postId}")]
         public async Task<IActionResult> GetPostDetail([FromRoute] int postId)
         {

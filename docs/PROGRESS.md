@@ -1,6 +1,6 @@
 # CarShop 開發進度（給 Claude 接手用）
 
-> 最後更新：2026-12-03
+> 最後更新：2026-12-04
 > 換電腦或使用網頁版 Claude 時，先讀這份檔案，再讀 `CLAUDE.md`、`docs/REQUIREMENTS.md`、`docs/ARCHITECTURE.md`。
 
 ## 〇、整體狀態總覽（2026-12-03）
@@ -10,7 +10,20 @@
   - Google 登入：`google/authorize-url`、`google/callback`、`complete-profile`（加上「未補填 → 403」全域檢查）
   - 里程碑 3 線上付訂（綠界）：`POST /api/orders`、`GET /api/me/orders`、`GET /api/orders/{orderNo}`、`ecpay/notify`、`ecpay/return`，以及釋放逾時訂單的背景工作
 - **非 API 的收尾**：reCAPTCHA、手機格式（#29）、安全標頭（CSP、nosniff）、測試（目前 6 個）、API 文件（見待辦）
-- **前端（Vue）**：尚未開始，後端完成後建立
+- **前端（Vue）**：2026-12-04 放進 repo 根目錄 `haoche-frontend/`（Vue 3＋TypeScript＋Vite＋Tailwind＋vue-router）；目前是假資料（`src/mock/`）設計稿，尚未串接 API
+  - 2026-12-04 決定：HTTP 用 **axios**（攔截器自動帶 JWT）、狀態管理裝 **Pinia**；串接順序：基礎（axios、錯誤處理）→ 論壇唯讀 → 登入 → 論壇寫入 → 發文＋CKEditor 5（`licenseKey: 'GPL'`、SimpleUploadAdapter）
+  - 2026-12-04 **已完成並用 curl 測試**：`GET /api/posts` 加 `brand`、`sort`，新增 `GET /api/posts/brands`、`GET /api/me/posts`（`PostService.GetMyPostsAsync`，與 `GetPostsAsync` 分開，分頁與投影各寫一份）
+    - `brand`：`p.Car != null && p.Car.Brand == brand`（沒關聯車輛的文章被排除）；下拉選單資料**新增** `GET /api/posts/brands`：文章有關聯到的車輛品牌（含已售出），Distinct、依字母排序
+    - `sort`：`newest`（預設）／`comments`（留言數多到少 → CreatedAt 新到舊 → Id）；`AllowedValues` 驗證，字串不建常數
+    - `GET /api/me/posts`：[登入] 回傳 `PageResult<PostListItem>`，**分頁**（page、pageSize，同 `/api/posts`）；寫在 `PostController`（`[HttpGet("/api/me/posts")]`）
+  - 註解裡預計的 API 與後端不一致，串接時要對齊：`FavoritesView` 寫 `DELETE /api/cars/{id}/favorite`（後端是 `DELETE /api/me/favorites/{carId}`）；`MyPostsView`、`ForumListView` 需要的 API 已在後端補上（見上一點）
+  - 2026-12-04 後端 **CORS** 完成（見待辦）
+  - 2026-12-04 **開發者是 Vue 初學者，用「上課＋練習」方式學**（開發者自己寫，Claude 講觀念、出練習、檢查）。開發環境改用 **VS Code**（開 repo 根目錄、裝 Vue - Official；終端機用 Git Bash，因為 PowerShell 擋 npm.ps1）
+    - 課程：1 模板語法＋`ref`＋`v-model` → 2 `onMounted`＋axios 抓列表 → 3 `watch`＋網址同步＋分頁 → 4 Pinia 登入 → 5 留言／編輯／刪除 → 6 CKEditor
+    - **第 1 課完成**：`ForumListView.vue` 加了 `keyword`、`category`、`brand`、`sort` 四個 `ref` 並用 `v-model` 綁定（「共 N 篇」下方有一行暫時的除錯顯示，之後要刪）
+    - **第 2 課進行中**：已完成 `types/index.ts` 的 `PageResult<T>`（camelCase）、`src/api/http.ts`（`axios.create({ baseURL: '/api' })`，token 攔截器第 4 課再加）、`src/api/posts.ts`（`PostQuery`、`getPosts`）；步驟 4 完成：`ForumListView` 用 `onMounted` 呼叫 `getPosts`，`posts`／`totalCount`／`loading` 三個 `ref`，mock 的 `list` 已移除（經 Vite proxy 測試 200）。**下一步是第 3 課**（`watch`、網址同步、分頁）；`loading` 還沒用在畫面上
+    - 預覽稿檔案（`mock/`、`usePreview.ts`、`PreviewBar.vue`、`RichEditorMock.vue`、`vite.standalone.config.ts`）**串接時一頁一頁拿掉，不一次刪**（一次刪會讓 23 個檔案編譯失敗）
+    - 後端要用 `http` 設定檔啟動（5054），`https` 設定檔會被 `UseHttpsRedirection` 轉走
 - 2026-12-03 開發者決定：上面的項目先都不做，暫停在這裡
 
 ## 一、協作方式（重要）
@@ -222,6 +235,6 @@
 - **手機格式（REQUIREMENTS 第 9 節 #29）**：只存數字、10 碼、`09` 開頭；收到連字號或空白先移除再驗證。註冊與 `PUT /api/me` 都要改（里程碑 2 告一段落後處理）
 - 里程碑 1 的未完成項目（見第二節）：Google 登入（含 complete-profile）、reCAPTCHA、測試（含 IDMasker 單元測試）
 - 整合測試要補：車輛瀏覽、收藏中與 Sold／Reserved 有關的情況
-- **CORS 尚未設定**：`Program.cs` 沒有 CORS；開始做 Vue 前端時（例：`localhost:5173` 呼叫 `localhost:5054`）要設定，**只允許前端網址**（用設定檔，開發／正式環境不同）。本專案 JWT 放 localStorage＋`Authorization` header、不使用 Cookie，所以不需防 CSRF；若之後改用 Cookie（例：Refresh Token），就必須加 `SameSite`／Antiforgery
+- ~~CORS~~ **已設定（2026-12-04）**：`Program.cs` 的 `AddDefaultPolicy`＋`app.UseCors()`（在 `UseAuthentication` 之前）；網址讀 `Cors:AllowedOrigins`（`appsettings.json` 空陣列、`appsettings.Development.json` 是 `http://localhost:5173`，正式環境部署時用環境變數 `Cors__AllowedOrigins__0` 補）；只允許 `Authorization`、`Content-Type` 標頭與 GET／POST／PUT／DELETE；Expose `Retry-After`；不開 `AllowCredentials`（不用 Cookie，不需防 CSRF）。開發時走 Vite proxy 不會用到；curl 已驗證允許／不允許的網址
 - **API 文件**：`REQUIREMENTS.md` 第 7 節只有端點清單且部分過時（`/api/cars`、`/api/posts` 沒列 keyword／pageSize；第 9 節 #6「論壇第一版不做刪除」與已完成的 DELETE 不一致）；Swagger（`/swagger`）沒有說明、回應碼、JWT 授權按鈕；request／response／錯誤碼散在本檔各節（待討論）
 - 其他里程碑：依 `docs/REQUIREMENTS.md`

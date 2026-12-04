@@ -1,6 +1,6 @@
 # CarShop 專案說明（給 agent）
 
-二手車電商前台：ASP.NET Core Web API（.NET 10）＋ EF Core（DB First）＋ SQL Server。前端（Vue）在後端完成後才建立。
+二手車電商前台：ASP.NET Core Web API（.NET 10）＋ EF Core（DB First）＋ SQL Server。前端（Vue 3＋TypeScript＋Vite＋Tailwind）在 `haoche-frontend/`，目前是使用假資料（`src/mock/`）的設計稿，尚未串接 API。
 
 **開始任何工作前先讀：**
 - `docs/REQUIREMENTS.md`：需求、狀態定義、資料表定義、API 清單
@@ -16,6 +16,14 @@ dotnet tool restore          # 還原本機工具（dotnet-ef）
 dotnet build                 # 建置，必須 0 錯誤 0 警告
 dotnet test                  # 執行全部測試（使用 Microsoft Testing Platform，見 global.json）
 dotnet run --project CarShop # 啟動 API；開發環境文件在 /swagger
+```
+
+前端（在 `haoche-frontend/` 資料夾執行）：
+
+```bash
+npm install                  # 安裝套件
+npm run dev                  # 開發伺服器；vite.config.ts 已把 /api、/uploads、/images 代理到 http://localhost:5054
+npm run build                # 型別檢查（vue-tsc）＋打包
 ```
 
 重新產生 Entity 與 `AppDbContext`（在 `CarShop/` 資料夾執行）：

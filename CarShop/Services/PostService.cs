@@ -99,6 +99,19 @@ namespace CarShop.Services
 
         }
 
+        // 論壇篩選用的品牌清單：文章有關聯到的車輛品牌，已售出的車也算（和 /api/brands 只列可販售車輛不同）
+        public async Task<List<string>> GetBrandsAsync()
+        {
+            var brands = await _appDbContext.CarPosts.AsNoTracking()
+                .Where(p => p.Car != null)
+                .Select(p => p.Car!.Brand)
+                .Distinct()
+                .OrderBy(b => b)
+                .ToListAsync();
+
+            return brands;
+        }
+
         public async Task<PageResult<PostListItem>> GetPostsAsync(PostQuery postQuery)
         {
             if(postQuery.Page < 1)
@@ -131,18 +144,34 @@ namespace CarShop.Services
                 query = query.Where(c => c.CarId == postQuery.CarId);
             }
             
-           
             if(!string.IsNullOrEmpty(postQuery.Category))
             {
                 query = query.Where(c => c.Category == postQuery.Category);
             }
 
+            if(!string.IsNullOrWhiteSpace(postQuery.Brand))
+            {
+                string brand = postQuery.Brand.Trim();
+                // 沒有關聯車輛的文章不會被選到
+                query = query.Where(c => c.Car != null && c.Car.Brand == brand);
+            }
 
             int totalCount = await query.CountAsync();
 
-            var items = await query
-                .OrderByDescending(p => p.CreatedAt)
-                .ThenByDescending(p => p.Id)
+            IOrderedQueryable<CarPost> orderedQuery;
+            switch (postQuery.Sort)
+            {
+                case "comments":    // 留言最多；一樣多時新的在前，最後用 Id 確保換頁順序固定
+                    orderedQuery = query.OrderByDescending(p => p.CarPostComments.Count())
+                        .ThenByDescending(p => p.CreatedAt)
+                        .ThenByDescending(p => p.Id);
+                    break;
+                default:    // newest 或沒填：最新發表
+                    orderedQuery = query.OrderByDescending(p => p.CreatedAt).ThenByDescending(p => p.Id);
+                    break;
+            }
+
+            var items = await orderedQuery
                 .Skip((postQuery.Page - 1) * postQuery.PageSize)
                 .Take(postQuery.PageSize)
                 .Select(p => new PostListItem
@@ -163,6 +192,55 @@ namespace CarShop.Services
                 Items = items,
                 Page = postQuery.Page,
                 PageSize = postQuery.PageSize,
+                TotalCount = totalCount
+            };
+        }
+
+        // 我的文章
+        public async Task<PageResult<PostListItem>> GetMyPostsAsync(int userId, int page, int pageSize)
+        {
+            if(page < 1)
+            {
+                page = 1;
+            }
+
+            if(pageSize < 1)
+            {
+                pageSize = 20;
+            }
+            else if(pageSize > 50)
+            {
+                pageSize = 50;
+            }
+
+            var query = _appDbContext.CarPosts.AsNoTracking()
+                .Where(p => p.UserId == userId);
+
+            int totalCount = await query.CountAsync();
+
+            var items = await query
+                .OrderByDescending(p => p.CreatedAt)
+                .ThenByDescending(p => p.Id)
+                .Skip((page - 1) * pageSize)
+                .Take(pageSize)
+                .Select(p => new PostListItem
+                {
+                    Id = p.Id,
+                    Title = p.Title,
+                    Category = p.Category,
+                    CreatedAt = DateTime.SpecifyKind(p.CreatedAt, DateTimeKind.Utc),
+                    AuthorName = p.User.Name,
+                    CarId = p.CarId,
+                    CarName = p.Car != null ? p.Car.Brand + " " + p.Car.Model : null,
+                    CommentCount = p.CarPostComments.Count()
+                })
+                .ToListAsync();
+
+            return new PageResult<PostListItem>
+            {
+                Items = items,
+                Page = page,
+                PageSize = pageSize,
                 TotalCount = totalCount
             };
         }

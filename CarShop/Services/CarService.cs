@@ -90,7 +90,7 @@ namespace CarShop.Services
             switch (carQuery.Sort)
             {
                 case "price_asc":
-                    orderedQuery = query.OrderBy(c => c.SellingPrice).ThenByDescending(c => c.Id);
+                    orderedQuery = query.OrderBy(c => c.SellingPrice).ThenByDescending(c => c.Id);  
                     break;
                 case "price_desc":
                     orderedQuery = query.OrderByDescending(c => c.SellingPrice).ThenByDescending(c => c.Id);

@@ -70,6 +70,20 @@ builder.Services.AddScoped<MeService>();
 builder.Services.AddScoped<ReservationService>();
 builder.Services.AddScoped<OfferService>();
 builder.Services.AddScoped<TradeInService>();
+
+// CORS：只允許設定檔列出的前端網址（appsettings.json 是空陣列，各環境自己補）
+// 開發時前端走 Vite proxy，瀏覽器視為同源，不會用到；前後端部署在不同網域時才會用到
+var corsOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
+builder.Services.AddCors(options =>
+{
+    options.AddDefaultPolicy(policy => policy
+        .WithOrigins(corsOrigins)
+        .WithHeaders("Authorization", "Content-Type")   // JWT 與 JSON
+        .WithMethods("GET", "POST", "PUT", "DELETE")
+        .WithExposedHeaders("Retry-After"));             // 429 時前端要讀得到幾秒後再試
+    // 不呼叫 AllowCredentials：不使用 Cookie，也就不需要防 CSRF
+});
+
 //RateLimit
 builder.Services.AddRateLimiter(options =>
 {
@@ -119,6 +133,9 @@ app.UseHttpsRedirection();
 
 // 提供 wwwroot 的檔案，例如 /images/seed/car-1-1.png
 app.UseStaticFiles();
+
+// 必須在 UseAuthentication 之前：瀏覽器的預檢請求（OPTIONS）不會帶 token
+app.UseCors();
 
 app.UseAuthentication();
 app.UseAuthorization();
