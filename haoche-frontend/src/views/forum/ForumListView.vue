@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, ref, onMounted } from "vue";
-import { useRoute } from "vue-router";
+import { computed, ref, onMounted, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import {
   Search,
   ChevronDown,
@@ -12,50 +12,94 @@ import {
 import PostRow from "@/components/forum/PostRow.vue";
 import AppPagination from "@/components/common/AppPagination.vue";
 import EmptyState from "@/components/common/EmptyState.vue";
-import { cars } from "@/mock";
 import { CATEGORY_LABEL } from "@/constants";
-import { carTitle } from "@/utils/format";
-import { usePreview } from "@/composables/usePreview";
-import { getPosts } from "@/api/posts";
-import type { PostListItem } from "@/types";
-// 之後改成呼叫 GET /api/posts?keyword=&category=&brand=&carId=&sort=&page=，篩選條件和網址同步
+import { getPosts,getBrands } from "@/api/posts";
+import type { PostCategory, PostListItem } from "@/types";
 const route = useRoute();
-const keyword = ref("");
-const category = ref("");
-const brand = ref("");
-const sort = ref("newest");
+const router = useRouter();
+const keyword = computed({
+  get: () => queryString("keyword"),
+  set: (v) => updateQuery({keyword: v, page: undefined}),
+});
+const category = computed({
+  get: () => queryString("category"),
+  set: (v) => updateQuery({ category: v, page: undefined }),
+});
+const brand = computed({
+  get: () => queryString("brand"),
+  set: (v) => updateQuery({brand: v, page: undefined}),
+});
+const sort = computed({
+  get: () => queryString("sort") || "newest",
+  set: (v) => updateQuery({sort: v, page: undefined}),
+});
 const posts = ref<PostListItem[]>([]);
+const brands = ref<string[]>([]);
 const totalCount = ref(0);
 const loading = ref(false);
-onMounted(async () => {
-  loading.value = true
+const page = computed(() => {return Number(queryString("page")) || 1});
+const pageSize = 20;//常數
+const totalPages = computed(() => {return Math.ceil(totalCount.value / pageSize)})
+function changePage(n: number){
+  updateQuery({page: n})
+}
+async function loadPosts() {//抽成function有變動就呼叫
+loading.value = true
   try {
     const result = await getPosts({
       keyword: keyword.value,
       category: category.value,
       brand: brand.value,
       sort: sort.value,
+      page:page.value,
+      pageSize
     })
     posts.value = result.items
     totalCount.value = result.totalCount
   } finally {
     loading.value = false
   }
+}
+// 從網址讀參數，沒有就回傳空字串
+function queryString(key: string): string {
+  const v = route.query[key];
+  return typeof v === "string" ? v : "";
+}
+// 更新網址的部分參數；空字串會從網址拿掉，篩選一變就回到第 1 頁
+function updateQuery(changes: Record<string, string | number | undefined>) {
+  const query: Record<string, string | number | undefined> = { ...route.query as Record<string, string>, ...changes };
+  for (const key in query) {
+    if (query[key] === "" || query[key] === undefined) delete query[key];
+  }
+  router.push({ query });
+}
+async function loadBrands(){
+  brands.value = await getBrands();
+}
+onMounted(() => {
+  loadBrands()
 })
-const { state } = usePreview();
-const brands = [...new Set(cars.map((c) => c.brand))].sort();
-const carIdFilter = computed(() =>
-  route.query.carId ? Number(route.query.carId) : null,
-);
-
-// ---- 版面預覽：?state=filter 套用篩選、?state=empty 沒有結果、?carId= 從車輛頁進來 ----
+watch(() => route.query,loadPosts,{immediate: true});
+// 已套用篩選標籤：只列出有值的條件（排序不算篩選）
 const chips = computed(() => {
-  if (carIdFilter.value)
-    return [`車輛：${carTitle(cars.find((c) => c.id === carIdFilter.value)!)}`];
-  if (state.value === "filter" || state.value === "empty")
-    return ["關鍵字：實測", "分類：心得"];
-  return [];
+  const list: { key: string; label: string }[] = [];
+  if (keyword.value) list.push({ key: "keyword", label: `關鍵字：${keyword.value}` });
+  if (category.value) {
+    // 網址存英文（Review），顯示中文（心得）；網址被亂改成不認得的值時直接顯示原字
+    const name = CATEGORY_LABEL[category.value as PostCategory] ?? category.value;
+    list.push({ key: "category", label: `分類：${name}` });
+  }
+  if (brand.value) list.push({ key: "brand", label: `品牌：${brand.value}` });
+  return list;
 });
+// 移除單一篩選：把這個參數從網址拿掉，回到第 1 頁
+function removeFilter(key: string) {
+  updateQuery({ [key]: undefined, page: undefined });
+}
+// 重設全部／清除篩選：網址的查詢參數全部清空（排序也回到預設）
+function clearFilters() {
+  router.push({ query: {} });
+}
 const selectCls =
   "w-full appearance-none bg-brand-gray border border-gray-200 text-sm font-medium rounded-xl px-3.5 py-2.5 pr-9 focus:outline-none focus:border-brand-black cursor-pointer";
 </script>
@@ -69,12 +113,13 @@ const selectCls =
         class="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-gray-100"
       >
         <div class="grid grid-cols-2 lg:grid-cols-12 gap-3">
-          <label class="relative flex items-center col-span-2 lg:col-span-4">
+          <label class="relative flex items-center col-span-2 lg:col-span-6">
             <Search
               class="w-4 h-4 text-gray-400 absolute left-3.5 pointer-events-none"
             />
+            <!-- v-mdoel.lazy讓keyword會是按下enter或離開輸入框才會變 -->
             <input
-              v-model="keyword"
+              v-model.lazy="keyword"
               type="search"
               maxlength="50"
               placeholder="搜尋文章標題，例如：保養、Altis"
@@ -101,23 +146,7 @@ const selectCls =
               class="w-4 h-4 text-gray-500 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
             />
           </div>
-          <div class="relative lg:col-span-2">
-            <select :class="selectCls" aria-label="關聯車輛">
-              <option value="">全部車輛</option>
-              <option
-                v-for="c in cars"
-                :key="c.id"
-                :value="c.id"
-                :selected="c.id === carIdFilter"
-              >
-                {{ carTitle(c) }}
-              </option>
-            </select>
-            <ChevronDown
-              class="w-4 h-4 text-gray-500 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-            />
-          </div>
-          <div class="relative lg:col-span-2">
+          <div class="relative col-span-2 lg:col-span-2">
             <select v-model="sort" :class="selectCls" aria-label="排序">
               <option value="newest">最新發表</option>
               <option value="comments">留言最多</option>
@@ -134,13 +163,14 @@ const selectCls =
           <span class="text-xs text-gray-400 mr-1">已套用篩選：</span>
           <span
             v-for="ch in chips"
-            :key="ch"
+            :key="ch.key"
             class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-brand-gray text-xs font-medium border border-gray-200"
           >
-            {{ ch
-            }}<button
+            {{ ch.label }}
+            <button
               type="button"
-              aria-label="移除篩選"
+              :aria-label="`移除篩選：${ch.label}`"
+              @click="removeFilter(ch.key)"
               class="w-4 h-4 rounded-full hover:bg-gray-300 flex items-center justify-center text-gray-500"
             >
               <X class="w-3 h-3" />
@@ -148,6 +178,7 @@ const selectCls =
           </span>
           <button
             type="button"
+            @click="clearFilters"
             class="text-xs text-brand-accent hover:underline font-medium ml-auto"
           >
             重設全部
@@ -176,7 +207,7 @@ const selectCls =
         >
           <PostRow v-for="p in posts" :key="p.id" :post="p" />
         </div>
-        <AppPagination :page="1" :total-pages="9" />
+        <AppPagination v-if="totalPages > 1" :page="page" :total-pages="totalPages" @change="changePage"  />
       </template>
       <div v-else class="bg-white rounded-2xl border border-gray-100 shadow-sm">
         <EmptyState
@@ -186,6 +217,7 @@ const selectCls =
         >
           <button
             type="button"
+            @click="clearFilters"
             class="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-white border border-gray-300 hover:bg-brand-gray text-sm font-semibold"
           >
             <RotateCcw class="w-4 h-4" />清除篩選

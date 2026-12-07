@@ -6,7 +6,7 @@ defineProps<{ post: PostListItem }>()
 </script>
 
 <template>
-  <RouterLink :to="`/forum/${post.id}`" class="group grid grid-cols-[1fr_auto] sm:grid-cols-[88px_1frok_72px] gap-x-4 gap-y-2 items-center px-5 sm:px-6 py-5 hover:bg-brand-gray/60 transition-colors">
+  <RouterLink :to="`/forum/${post.id}`" class="group grid grid-cols-[1fr_auto] sm:grid-cols-[88px_1fr_72px] gap-x-4 gap-y-2 items-center px-5 sm:px-6 py-5 hover:bg-brand-gray/60 transition-colors">
     <div class="col-span-2 sm:col-span-1"><CategoryPill :category="post.category" /></div>
     <div class="min-w-0">
       <h3 class="text-base sm:text-[17px] font-semibold group-hover:text-brand-accent transition-colors leading-snug">{{ post.title }}</h3>

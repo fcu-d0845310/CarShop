@@ -1,6 +1,6 @@
 # CarShop 開發進度（給 Claude 接手用）
 
-> 最後更新：2026-12-04
+> 最後更新：2026-12-06
 > 換電腦或使用網頁版 Claude 時，先讀這份檔案，再讀 `CLAUDE.md`、`docs/REQUIREMENTS.md`、`docs/ARCHITECTURE.md`。
 
 ## 〇、整體狀態總覽（2026-12-03）
@@ -21,7 +21,22 @@
   - 2026-12-04 **開發者是 Vue 初學者，用「上課＋練習」方式學**（開發者自己寫，Claude 講觀念、出練習、檢查）。開發環境改用 **VS Code**（開 repo 根目錄、裝 Vue - Official；終端機用 Git Bash，因為 PowerShell 擋 npm.ps1）
     - 課程：1 模板語法＋`ref`＋`v-model` → 2 `onMounted`＋axios 抓列表 → 3 `watch`＋網址同步＋分頁 → 4 Pinia 登入 → 5 留言／編輯／刪除 → 6 CKEditor
     - **第 1 課完成**：`ForumListView.vue` 加了 `keyword`、`category`、`brand`、`sort` 四個 `ref` 並用 `v-model` 綁定（「共 N 篇」下方有一行暫時的除錯顯示，之後要刪）
-    - **第 2 課進行中**：已完成 `types/index.ts` 的 `PageResult<T>`（camelCase）、`src/api/http.ts`（`axios.create({ baseURL: '/api' })`，token 攔截器第 4 課再加）、`src/api/posts.ts`（`PostQuery`、`getPosts`）；步驟 4 完成：`ForumListView` 用 `onMounted` 呼叫 `getPosts`，`posts`／`totalCount`／`loading` 三個 `ref`，mock 的 `list` 已移除（經 Vite proxy 測試 200）。**下一步是第 3 課**（`watch`、網址同步、分頁）；`loading` 還沒用在畫面上
+    - **2026-12-06 決定保留 TypeScript**（開發者考慮過改 JS，最後保留）：寫法採「必要時才寫型別」，只有空陣列／`null` 的 `ref`（例 `ref<string[]>([])`）和對照後端 DTO 的型別要自己寫，其餘靠推斷
+    - **第 3 課 A 完成**（2026-12-06）：查詢抽成 `loadPosts()`，`onMounted(loadPosts)`，`watch([category, brand, sort, keyword], loadPosts)`，搜尋框改 `v-model.lazy`（按 Enter／離開才查）
+    - **第 3 課加分練習完成**（2026-12-07）：品牌選單改接 `GET /api/posts/brands`（`api/posts.ts` 的 `getBrands(): Promise<string[]>`；`ForumListView` 的 `brands = ref<string[]>([])`＋`loadBrands()`，`onMounted(() => { loadPosts(); loadBrands() })`，不放進 `watch`）；經 Vite proxy 測試 200
+      - 學到：`onMounted` 只收一個函式（不像 `watch` 可收陣列）；Vue 的 `onMounted` 型別是 `any`，傳陣列型別檢查不會報錯，但執行時 `hook is not a function` → 型別檢查通過仍要實際跑
+    - 思考題（truthy/falsy、`v-if="posts.length"`）已回答
+    - **第 3 課 B 分頁完成**（2026-12-07，截圖確認）：`page` ref、`pageSize` 常數、`totalPages = computed(Math.ceil(...))`、`changePage(n)`（先改 page 再查）、watch 篩選時先 `page = 1` 再查；`AppPagination.vue` 加 `defineEmits<{ change: [page: number] }>()`、上一頁／下一頁 `emit`、頁碼 `v-for="n in totalPages"`＋`:class` 切換目前頁＋`:aria-current`（頁數多時的「…」省略還沒做）。不用 `watch(page)`（會和篩選的 watch 重複查詢），3C 改成「網址變了才查」
+      - 順便修了 `PostRow.vue` 的打字錯誤 `sm:grid-cols-[88px_1frok_72px]` → `1fr`（上次 commit 就有，造成論壇列表排版跑掉）
+    - **第 3 課 C 網址同步完成**（2026-12-07，型別檢查通過、截圖確認 `?category=Review&sort=comments`、`?brand=Toyota`、`?page=2` 都能從網址還原）：網址是唯一資料來源；`useRouter()`；輔助函式 `queryString(key)`／`updateQuery(changes)`（展開運算子、空值從網址拿掉、`router.push`）；4 個篩選改成可寫入 computed（get 讀網址、set 改網址並 `page: undefined`；`sort` 預設 `|| "newest"`）；`page = computed(() => Number(queryString("page")) || 1)`；`changePage` 只 `updateQuery({ page: n })`；`onMounted` 只留 `loadBrands`；`watch(() => route.query, loadPosts, { immediate: true })` 取代舊 watch
+      - 學到：`computed({ get, set })` 物件寫法 get/set 都要有，唯讀用 `computed(() => ...)`；後端遇到不認得的 sort 回 400（錯誤處理第 4 課做）
+      - 互動測試（換選單改網址、上一頁）交給開發者自己點
+    - **論壇列表不做車輛篩選**（2026-12-07 開發者決定，由 Claude 實作）：拿掉「關聯車輛」mock 選單與網址 `?carId=` 篩選（覺得「看這台車的文章要帶 id 很怪」）；`CarDetailView` 的「在車主論壇看全部討論」改成「前往車主論壇」連到 `/forum`。**保留**：後端 `PostQuery.CarId` 與前端 `PostQuery.carId`（車輛詳細頁的「這台車的討論」區塊串接時用 `GET /api/posts?carId=&pageSize=`）、「發表這台車的討論」`/forum/new?carId=`（發文關聯車輛）
+      - 「清除篩選」（EmptyState）接上 `clearFilters()`＝`router.push({ query: {} })`；搜尋框 `lg:col-span-6`、排序手機版 `col-span-2`；此頁已不再使用 `@/mock`、`usePreview`、`carTitle`；mock chips 與「重設全部」已移除
+    - **已套用篩選標籤完成**（2026-12-07，開發者要求由 Claude 實作並講解；截圖確認三個條件都有標籤、只有排序時不顯示）：`chips` computed 只列有值的 keyword／category（`CATEGORY_LABEL[category.value as PostCategory] ?? category.value` 轉中文）／brand，排序不算篩選；✕ 呼叫 `removeFilter(key)` → `updateQuery({ [key]: undefined, page: undefined })`；「重設全部」與 EmptyState「清除篩選」共用 `clearFilters()`（排序也會重設）；後端不用改
+    - 下一步：**第 4 課 Pinia 登入**（或先做小清理：顯示 `loading`、分頁「…」省略）
+    - 已知、之後再處理：快速切換篩選的競爭條件（`AbortController`）；`loading` 還沒顯示在畫面上；「共 N 篇」下方的除錯行要刪
+    - **第 2 課完成**：已完成 `types/index.ts` 的 `PageResult<T>`（camelCase）、`src/api/http.ts`（`axios.create({ baseURL: '/api' })`，token 攔截器第 4 課再加）、`src/api/posts.ts`（`PostQuery`、`getPosts`）；步驟 4 完成：`ForumListView` 用 `onMounted` 呼叫 `getPosts`，`posts`／`totalCount`／`loading` 三個 `ref`，mock 的 `list` 已移除（經 Vite proxy 測試 200）
     - 預覽稿檔案（`mock/`、`usePreview.ts`、`PreviewBar.vue`、`RichEditorMock.vue`、`vite.standalone.config.ts`）**串接時一頁一頁拿掉，不一次刪**（一次刪會讓 23 個檔案編譯失敗）
     - 後端要用 `http` 設定檔啟動（5054），`https` 設定檔會被 `UseHttpsRedirection` 轉走
 - 2026-12-03 開發者決定：上面的項目先都不做，暫停在這裡
