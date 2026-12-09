@@ -1,19 +1,36 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { Heart, MapPin, ChevronRight } from 'lucide-vue-next'
-import type { Car } from '@/types'
+import type { CarListItem } from '@/types'
 import { FUEL_LABEL, TRANSMISSION_LABEL } from '@/constants'
-import { branchById } from '@/mock'
-import { formatDisplacement, formatMileageWan, formatPrice, primaryImage, carTitle } from '@/utils/format'
+import { formatMileageWan, formatPrice } from '@/utils/format'
+import { carName, imageOrDefault } from '@/utils/car'
+import { getErrorMessage } from '@/api/errors'
+import { useFavoriteStore } from '@/stores/favorites'
+import { useToastStore } from '@/stores/toast'
+import { useRequireLogin } from '@/composables/useRequireLogin'
 
-const props = defineProps<{ car: Car; favorited?: boolean }>()
-const branch = computed(() => branchById(props.car.branchId))
+const props = defineProps<{ car: CarListItem }>()
+const favorites = useFavoriteStore()
+const toast = useToastStore()
+const requireLogin = useRequireLogin()
+
+const favorited = computed(() => favorites.has(props.car.id))
 const specs = computed(() => [
-  props.car.displacement ? formatDisplacement(props.car.displacement) : '電動',
   TRANSMISSION_LABEL[props.car.transmission],
   `${props.car.seats} 人座`,
-  props.car.color,
 ])
+
+// 收藏或取消收藏；未登入時開啟登入彈窗
+function toggleFavorite() {
+  requireLogin(async () => {
+    try {
+      await favorites.toggle(props.car.id)
+    } catch (e) {
+      toast.show(getErrorMessage(e))
+    }
+  })
+}
 </script>
 
 <template>
@@ -21,7 +38,7 @@ const specs = computed(() => [
     <div>
       <div class="relative">
         <RouterLink :to="`/cars/${car.id}`" class="block relative aspect-[16/10] bg-gray-100 overflow-hidden">
-          <img :src="primaryImage(car)" :alt="carTitle(car)" class="w-full h-full object-cover card-image-zoom" />
+          <img :src="imageOrDefault(car.primaryImageUrl)" :alt="carName(car)" class="w-full h-full object-cover card-image-zoom" />
           <div class="absolute top-3 left-3 flex items-center gap-1.5">
             <span class="bg-brand-black/90 backdrop-blur-sm text-white text-xs font-medium px-3 py-1 rounded-full">{{ car.productionYear }} 年式</span>
             <span class="bg-white/95 text-brand-black text-xs font-semibold px-3 py-1 rounded-full shadow-sm">{{ formatMileageWan(car.mileage) }}</span>
@@ -30,6 +47,7 @@ const specs = computed(() => [
         </RouterLink>
         <button
           type="button"
+          @click="toggleFavorite"
           :aria-label="favorited ? '取消收藏' : '加入收藏'"
           :class="favorited ? 'bg-brand-accent text-white' : 'bg-white/95 text-brand-black hover:text-brand-accent'"
           class="absolute top-3 right-3 w-9 h-9 rounded-full shadow-sm flex items-center justify-center transition-colors"
@@ -40,7 +58,7 @@ const specs = computed(() => [
       <div class="p-5 sm:p-6">
         <div class="flex items-center justify-between gap-2 mb-1">
           <span class="text-xs font-bold tracking-[0.16em] text-gray-400 uppercase">{{ car.brand }}</span>
-          <span class="text-[11px] text-gray-400 flex items-center gap-1"><MapPin class="w-3 h-3" />{{ branch.name }}</span>
+          <span class="text-[11px] text-gray-400 flex items-center gap-1"><MapPin class="w-3 h-3" />{{ car.branchName }}</span>
         </div>
         <RouterLink :to="`/cars/${car.id}`" class="block text-lg font-bold text-brand-black hover:text-brand-accent transition-colors truncate mb-3.5">{{ car.model }}</RouterLink>
         <div class="flex flex-wrap gap-1.5">

@@ -2,8 +2,24 @@
 import { MapPin, Phone, PhoneCall, Navigation } from 'lucide-vue-next'
 import BrandLogo from '@/components/common/BrandLogo.vue'
 import MapPlaceholder from '@/components/common/MapPlaceholder.vue'
-import { branches } from '@/mock'
+import { onMounted, ref } from 'vue'
+import { getBranches } from '@/api/cars'
 import { formatPhone } from '@/utils/format'
+import { useModalStore } from '@/stores/modal'
+import { useRequireLogin } from '@/composables/useRequireLogin'
+import type { BranchItem } from '@/types'
+
+const modal = useModalStore()
+const requireLogin = useRequireLogin()
+const branches = ref<BranchItem[]>([])
+
+onMounted(async () => {
+  try {
+    branches.value = await getBranches()
+  } catch {
+    branches.value = []
+  }
+})
 </script>
 
 <template>
@@ -18,7 +34,7 @@ import { formatPhone } from '@/utils/format'
             <li><RouterLink to="/" class="hover:text-white transition-colors">首頁</RouterLink></li>
             <li><RouterLink to="/cars" class="hover:text-white transition-colors">車輛列表</RouterLink></li>
             <li><RouterLink to="/forum" class="hover:text-white transition-colors">車主論壇</RouterLink></li>
-            <li><button type="button" class="hover:text-white transition-colors">預約賞車</button></li>
+            <li><button type="button" @click="requireLogin(() => modal.open('booking'))" class="hover:text-white transition-colors">預約賞車</button></li>
           </ul>
         </div>
         <div class="lg:col-span-9">

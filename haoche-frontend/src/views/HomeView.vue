@@ -1,17 +1,48 @@
 <script setup lang="ts">
+import { onMounted, ref, watch } from 'vue'
 import { ArrowRight, Award, CarFront, MessageSquare } from 'lucide-vue-next'
 import CarCard from '@/components/car/CarCard.vue'
-import { cars, favorites, photo, posts } from '@/mock'
+import { getCars } from '@/api/cars'
+import { getPosts } from '@/api/posts'
 import { CATEGORY_LABEL } from '@/constants'
 import { formatDate } from '@/utils/format'
-import { usePreview } from '@/composables/usePreview'
+import { useModalStore } from '@/stores/modal'
+import { useRequireLogin } from '@/composables/useRequireLogin'
+import type { CarListItem, PostListItem } from '@/types'
 
-const { isLoggedIn } = usePreview()
-const available = cars.filter((c) => c.status === 'Available')
-const latest = [...available].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 6)
+// 主視覺與介紹區的裝飾照片
+const HERO_IMAGE = 'https://images.unsplash.com/photo-1617788138017-80ad40651399?auto=format&fit=crop&w=2000&q=80'
+const ABOUT_IMAGE = 'https://images.unsplash.com/photo-1549317661-bd32c8ce0db2?auto=format&fit=crop&w=1200&q=80'
+
+const modal = useModalStore()
+const requireLogin = useRequireLogin()
+
+// 最新上架：依燃料分頁，切換分頁時重新查詢
 const fuelTabs = [['', '全部'], ['Gasoline', '汽油'], ['Hybrid', '油電'], ['Electric', '電動'], ['Diesel', '柴油']]
-const latestPosts = posts.slice(0, 3)
-const isFav = (id: number) => isLoggedIn.value && favorites.some((f) => f.carId === id)
+const fuel = ref('')
+const latest = ref<CarListItem[]>([])
+const totalAvailable = ref(0)
+const latestPosts = ref<PostListItem[]>([])
+
+async function loadLatest() {
+  try {
+    const result = await getCars({ fuelType: fuel.value || undefined, sort: 'newest', pageSize: 6 })
+    latest.value = result.items
+    if (!fuel.value) totalAvailable.value = result.totalCount
+  } catch {
+    latest.value = []
+  }
+}
+watch(fuel, loadLatest, { immediate: true })
+
+onMounted(async () => {
+  try {
+    latestPosts.value = (await getPosts({ pageSize: 3 })).items
+  } catch {
+    latestPosts.value = []
+  }
+})
+
 const stats = [
   ['3', ' 家', '台北、台中、高雄分店', '預約時間到店賞車'],
   ['5', '%', '線上付訂訂金', '付款後車輛為你保留'],
@@ -23,7 +54,7 @@ const stats = [
   <main>
     <!-- 主視覺 -->
     <section class="relative w-full min-h-[88vh] lg:min-h-[92vh] flex items-center pt-20 overflow-hidden bg-brand-black">
-      <img :src="photo(2, 2000)" alt="" class="absolute inset-0 w-full h-full object-cover" />
+      <img :src="HERO_IMAGE" alt="" class="absolute inset-0 w-full h-full object-cover" />
       <div class="absolute inset-0 bg-gradient-to-b md:bg-gradient-to-r from-brand-black/90 via-brand-black/60 to-brand-black/20"></div>
       <div class="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full py-16 md:py-24">
         <div class="max-w-2xl">
@@ -36,7 +67,7 @@ const stats = [
           <p class="text-base sm:text-lg text-gray-300 font-light leading-relaxed mb-10 max-w-xl">台北、台中、高雄三家分店的二手車，線上看車況、預約賞車、議價，喜歡就直接付訂保留。</p>
           <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-4">
             <RouterLink to="/cars" class="inline-flex items-center justify-center gap-3 bg-white text-brand-black hover:bg-gray-100 font-semibold px-8 py-4 rounded-xl shadow-lg transition-all">看全部車輛<ArrowRight class="w-4 h-4" /></RouterLink>
-            <button type="button" class="inline-flex items-center justify-center gap-3 text-white border border-white/40 hover:border-white hover:bg-white/10 font-medium px-8 py-4 rounded-xl transition-all">預約賞車</button>
+            <button type="button" @click="requireLogin(() => modal.open('booking'))" class="inline-flex items-center justify-center gap-3 text-white border border-white/40 hover:border-white hover:bg-white/10 font-medium px-8 py-4 rounded-xl transition-all">預約賞車</button>
           </div>
         </div>
       </div>
@@ -52,17 +83,18 @@ const stats = [
             <p class="text-gray-600 mt-2 text-sm sm:text-base">點擊卡片查看車況說明、預約賞車或線上付訂。</p>
           </div>
           <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1" role="tablist">
-            <button v-for="([key, label], i) in fuelTabs" :key="key" type="button" role="tab" :aria-selected="i === 0"
-              :class="i === 0 ? 'bg-brand-black text-white shadow-sm' : 'bg-white text-gray-700 hover:bg-gray-200'"
+            <button v-for="[key, label] in fuelTabs" :key="key" type="button" role="tab" :aria-selected="fuel === key" @click="fuel = key"
+              :class="fuel === key ? 'bg-brand-black text-white shadow-sm' : 'bg-white text-gray-700 hover:bg-gray-200'"
               class="px-5 py-2.5 rounded-full text-sm font-medium whitespace-nowrap transition-all">{{ label }}</button>
           </div>
         </div>
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-          <CarCard v-for="car in latest" :key="car.id" :car="car" :favorited="isFav(car.id)" />
+          <CarCard v-for="car in latest" :key="car.id" :car="car" />
         </div>
+        <p v-if="!latest.length" class="text-center py-10 text-sm text-gray-400">目前沒有符合的車輛。</p>
         <div class="mt-12 text-center">
           <RouterLink to="/cars" class="inline-flex items-center gap-3 px-8 py-4 rounded-full bg-brand-black hover:bg-brand-accent text-white text-sm font-semibold shadow-md transition-all">
-            看全部車輛（共 {{ available.length }} 輛上架中）<ArrowRight class="w-4 h-4" />
+            看全部車輛（共 {{ totalAvailable }} 輛上架中）<ArrowRight class="w-4 h-4" />
           </RouterLink>
         </div>
       </div>
@@ -73,7 +105,7 @@ const stats = [
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-center">
         <div class="lg:col-span-6 relative">
           <div class="relative rounded-2xl overflow-hidden shadow-2xl aspect-[4/3] bg-gray-100">
-            <img :src="photo(11)" alt="" class="w-full h-full object-cover" />
+            <img :src="ABOUT_IMAGE" alt="" class="w-full h-full object-cover" />
             <div class="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent"></div>
             <div class="absolute bottom-6 left-6 right-6 flex items-center justify-between text-white">
               <div><p class="text-xs tracking-widest uppercase text-gray-300">OUR BRANCHES</p><p class="text-lg font-semibold">台北、台中、高雄三家分店</p></div>

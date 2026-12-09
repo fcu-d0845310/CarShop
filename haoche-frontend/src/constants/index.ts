@@ -25,16 +25,19 @@ export const COMMENT_MAX_LENGTH = 1000
 export const TITLE_MAX_LENGTH = 50
 export const CONTENT_MAX_LENGTH = 20000
 
+// 價格區間（單位：萬元），空字串代表不限
 export const PRICE_PRESETS = [
-  { key: 'under50', label: '50 萬以下' },
-  { key: '50to100', label: '50–100 萬' },
-  { key: '100to150', label: '100–150 萬' },
-  { key: 'over150', label: '150 萬以上' },
+  { key: 'under50', label: '50 萬以下', min: '', max: '50' },
+  { key: '50to100', label: '50–100 萬', min: '50', max: '100' },
+  { key: '100to150', label: '100–150 萬', min: '100', max: '150' },
+  { key: 'over150', label: '150 萬以上', min: '150', max: '' },
 ]
+// key 與後端 CarQuery.Sort 允許的值一致
 export const CAR_SORTS = [
   { key: 'newest', label: '最新上架' },
-  { key: 'price-asc', label: '價格：低到高' },
-  { key: 'price-desc', label: '價格：高到低' },
-  { key: 'year-desc', label: '年份：新到舊' },
-  { key: 'mileage-asc', label: '里程：少到多' },
+  { key: 'price_asc', label: '價格：低到高' },
+  { key: 'price_desc', label: '價格：高到低' },
+  { key: 'year_desc', label: '年份：新到舊' },
+  { key: 'mileage_asc', label: '里程：少到多' },
 ]
+export const SEAT_OPTIONS = ['2', '4', '5', '7']

@@ -34,7 +34,34 @@
     - **論壇列表不做車輛篩選**（2026-12-07 開發者決定，由 Claude 實作）：拿掉「關聯車輛」mock 選單與網址 `?carId=` 篩選（覺得「看這台車的文章要帶 id 很怪」）；`CarDetailView` 的「在車主論壇看全部討論」改成「前往車主論壇」連到 `/forum`。**保留**：後端 `PostQuery.CarId` 與前端 `PostQuery.carId`（車輛詳細頁的「這台車的討論」區塊串接時用 `GET /api/posts?carId=&pageSize=`）、「發表這台車的討論」`/forum/new?carId=`（發文關聯車輛）
       - 「清除篩選」（EmptyState）接上 `clearFilters()`＝`router.push({ query: {} })`；搜尋框 `lg:col-span-6`、排序手機版 `col-span-2`；此頁已不再使用 `@/mock`、`usePreview`、`carTitle`；mock chips 與「重設全部」已移除
     - **已套用篩選標籤完成**（2026-12-07，開發者要求由 Claude 實作並講解；截圖確認三個條件都有標籤、只有排序時不顯示）：`chips` computed 只列有值的 keyword／category（`CATEGORY_LABEL[category.value as PostCategory] ?? category.value` 轉中文）／brand，排序不算篩選；✕ 呼叫 `removeFilter(key)` → `updateQuery({ [key]: undefined, page: undefined })`；「重設全部」與 EmptyState「清除篩選」共用 `clearFilters()`（排序也會重設）；後端不用改
-    - 下一步：**第 4 課 Pinia 登入**（或先做小清理：顯示 `loading`、分頁「…」省略）
+    - 3 課的修改已由開發者 commit `efb06e9` 並 push
+    - **第 4 課 Pinia 登入進行中**（2026-12-08），拆成 4A store／4B 登入彈窗接 store／4C axios 攔截器帶 token＋401 自動登出＋標頭改用 `/api/me` 名字／4D 錯誤訊息（帳密錯誤、429）
+      - 後端已有：`POST /api/auth/login` 回 `{ accessToken, expiresAt }`（body，不是 header）、`GET /api/me`（`MeProfile`）；JWT 2 小時、存 localStorage（ARCHITECTURE A3）；目前後端沒有 reCAPTCHA，彈窗的 `RecaptchaMock` 先不接
+      - **4A 完成**（2026-12-09）：`main.ts` 加 `.use(createPinia())`；`types` 加 `LoginRequest`、`TokenResult`（`expiresAt`）；`src/api/auth.ts` 的 `login(req)`（`http.post('auth/login', req)` 回 `res.data`）；`src/stores/auth.ts`（`token = ref(localStorage.getItem("token"))`、`isLoggedIn`、`async login` 存 Pinia＋localStorage、`logout` 清 null＋`removeItem`）；思考題「token 過期但 localStorage 還在」留到 4C
+      - **4B 完成**（2026-12-09，開發者實際登入／登出測試通過）：決定用獨立的 **`useModalStore`**（`current: ref<string | null>`、`open(name)`、`close()`）管理彈窗開關，不放在 auth store；`BaseModal` 加 `defineEmits<{ close: [] }>()`，✕ 按鈕 `emit('close')`；`AuthModal` 登入表單 `v-model` email/password、`@submit.prevent="submit"`（`await auth.login(...)` 成功才 `modal.close()`）、`<BaseModal @close="modal.close()">`；`ModalHost` 的 AuthModal 改成 `:open="modalStore.current === 'login'"`；`AppHeader` 改用 `auth.isLoggedIn`、「立即登入」`modal.open('login')`、「登出」`auth.logout`
+      - 尚未處理：會員選單仍靠 `?state=menu` 打開（要改成點名字切換）；標頭名字還是 mock `me`（4C）；`ModalHost` 的 AuthModal 還接著預覽的 `:show-errors`（4D 換掉）；`AuthModal`／`ModalHost` import 寫了 `.ts` 副檔名（可拿掉）；其他彈窗（預約、議價、付訂、補填資料）仍用 `?modal=`，做到那些功能再改
+      - 註冊（含分頁切換 `modal.open('register')`、`api` 的 `register()`、`RegisterRequest`、store 的 `register`）排在 4D 之後當 **4E**；Google 登入、reCAPTCHA 後端未做，前端不接
+      - 已講解：Pinia＝全站共用（像 Singleton）、setup store 寫法＝ref/computed/function、`defineStore` 第二個參數只執行一次、`useXxx` 命名；具名 vs 預設匯出（大括號）；方法鏈可拆開寫；`query`（query string）vs `req`（body）；JWT 登入時在回應 body、之後放請求 header；參數要寫型別、沒有 await 就不用 async；`ref<string | null>(null)` 要標型別；script 讀 ref 要 `.value`（Ref 傳給要 string 的參數會型別錯誤）；`@click="fn"` 會把點擊事件當第一個參數傳入，要帶參數就寫 `fn('login')`；`@submit.prevent`
+      - **4C 完成**（2026-12-09，開發者手動測試通過；Claude 用 Edge DevTools Protocol 放假 token 驗證 401 自動登出只送一次 `/api/me`、token 被清掉、標頭變回「立即登入」）：
+        - `http.ts` 請求攔截器：`if (auth.token)` 才加 `Authorization: Bearer ${auth.token}`（`useAuthStore()` 寫在攔截器函式內）；回應攔截器：`401 && auth.isLoggedIn` → `auth.logout()`，一律 `return Promise.reject(error)`
+        - `types` 加 `MeProfile`（對應後端 `Dtos/Me/MeProfile.cs`）；`src/api/me.ts` 的 `getMe()`；auth store 加 `user = ref<MeProfile | null>(null)`、`loadMe()`，`login` 先存 token 再 `await loadMe()`，`logout` 清 `user`；`user` 不存 localStorage
+        - `App.vue` 的 `onMounted`：有 token 就 `auth.loadMe()`（F5 後補回會員資料；token 失效時觸發 401 自動登出＝4A 思考題的答案）
+        - `AppHeader`：mock `me` 換成 `auth.user?.name`／`email`；會員選單、手機選單改成元件自己的 `ref(false)`，點擊 `x = !x` 切換；`watch(() => route.fullPath)` 換頁關閉、`watch(() => auth.isLoggedIn)` 登入狀態改變關閉（開發者選 watch 寫法，涵蓋 401 自動登出）；`usePreview` 已從標頭移除
+        - 學到：攔截器影響所有請求，`if(auth)` 永遠成立會送出 `Bearer null`；401 時呼叫 `loadMe` 會無限迴圈；錯誤處理不 return 會把錯誤吃掉；不是所有狀態都放 store（只有共用的才放）；`v-if` 不會清掉 ref 的值；換頁要 `= false` 不是 `= !x`
+    - **4D 完成**（2026-12-09）：`src/api/errors.ts` 的 `getErrorMessage(error: unknown)`（非 axios 錯誤／無回應／429 讀 `retry-after`／其餘讀 Problem Details `title`）；`AuthModal` 登入用 try/catch 顯示在 `AlertBox`，空白欄位前端先擋不送請求。已測：空白、帳密錯誤、第 11 次 429 皆正確；開發時後端關掉會由 Vite proxy 回 500，顯示「發生錯誤，請稍後再試」（正式環境才會走「無法連線到伺服器」）
+    - **4E 完成**（2026-12-09，Claude 代寫）：`RegisterRequest` 型別、`api/auth.ts` 的 `register()`、store 的 `register`（與 `login` 共用 `saveToken`，註冊成功即登入）；`AuthModal` 註冊表單用 `reactive` 物件、前端先依後端規則檢查（中文訊息）、後端 400 的 `errors` 由 `getFieldErrors` 轉成欄位訊息（`Email` → `email`），其他錯誤（409、429）顯示在表單上方；分頁切換用 `modal.open('login'|'register')`，`ModalHost` 依 `modal.current` 決定 `tab`；開彈窗清空表單、切分頁清錯誤；`showErrors` 已從 AuthModal 移除。已測：分頁切換、空白／格式錯誤不送請求、身分證檢查碼錯由後端回 400 顯示在欄位下方。**未測：註冊成功與 409 重複**（避免在開發資料庫留測試帳號，請開發者手動測）
+    - 下一步：第 4 課收尾（開發者手動測註冊成功），之後第 5 課留言／編輯／刪除
+    - **第 5 課 文章內頁**（2026-12-09）：
+      - 5A ✅ `getPost` + `PostDetailView` 用 `watch(() => props.id, loadPost, {immediate:true})` 載入，`notFound` 與 `post` 分開（`v-if="notFound"`／`v-else-if="post"`），已測 1002、同元件換 id、999999
+      - 5B ✅ `CommentForm` 用 `v-model` + `emit('submit', text)`；`createComment`；`PostDetailView` 的 `addComment` 成功後 `loadPost()` 並用 `:key` 重建表單清空；登入判斷改用 `auth`，`currentUserId` 改用 `auth.user?.id`
+      - 5C ✅（Claude 代寫）開發者選擇用 **provide／inject** 取代 emit 轉傳（練習＋支援多層）：`components/forum/commentActions.ts` 定義 `CommentActions` 介面與 `InjectionKey`；`PostDetailView` provide `editingId`／`replyingId` 與 startReply／startEdit／cancel／reply／save／remove，API 統一走 `runCommentAction`（成功關表單＋重載，失敗顯示在留言區上方 AlertBox）；`CommentItem` inject，拿掉 editingId／replyingId props；回覆第二層加 `@名字 `；刪除用 `ConfirmDialog`（新增 cancel／confirm emit），顯示會一起刪的回覆數。`updateComment`／`deleteComment` 由開發者寫。已測未登入時渲染無錯誤；**登入後的回覆／編輯／刪除待開發者手動測**
+      - 5D ✅（Claude 代寫）刪除文章（ConfirmDialog）、只看發文者、側欄關聯車輛＋同車討論（`Promise.allSettled`）
+    - **前端全部串接**（2026-12-09，Claude 代寫，開發者要求）：首頁、車輛列表（篩選存網址 `useQueryFilters`）、車輛詳情、預約／議價彈窗、會員中心（收藏／預約／議價／賣車申請含上傳／個人資料／我的文章）、發文／編輯（CKEditor 5，GPL，`SimpleUploadAdapter` → `/api/posts/images`）
+      - 開發者決定：未登入進需登入頁 → 導回首頁＋開登入彈窗（`router.beforeEach` + `meta.requiresAuth`）；訂單頁、付訂彈窗、付款結果、Google 補填保留假資料（後端未完成）；CKEditor 用 GPL；文章側欄兩個都串
+      - 新增：`api/cars.ts`、`api/member.ts`、`stores/favorites.ts`、`stores/toast.ts`、`composables/useRequireLogin|useLoader|useQueryFilters.ts`、`utils/car.ts`、`ChipGroup`、`AppToast`、`RichEditor`；刪除 `RichEditorMock`
+      - 驗證：`npm run build` 通過；無頭 Edge 自動測試未登入與登入流程全部通過
+      - 測試帳號 `e2e-test@example.com` 留在開發資料庫，含預約、議價、賣車申請各 1 筆（無刪除 API）；文章／留言／收藏已刪、個資已還原
+      - 教學文件：`docs/前端串接教學.pdf`（每節左觀念右程式碼）
     - 已知、之後再處理：快速切換篩選的競爭條件（`AbortController`）；`loading` 還沒顯示在畫面上；「共 N 篇」下方的除錯行要刪
     - **第 2 課完成**：已完成 `types/index.ts` 的 `PageResult<T>`（camelCase）、`src/api/http.ts`（`axios.create({ baseURL: '/api' })`，token 攔截器第 4 課再加）、`src/api/posts.ts`（`PostQuery`、`getPosts`）；步驟 4 完成：`ForumListView` 用 `onMounted` 呼叫 `getPosts`，`posts`／`totalCount`／`loading` 三個 `ref`，mock 的 `list` 已移除（經 Vite proxy 測試 200）
     - 預覽稿檔案（`mock/`、`usePreview.ts`、`PreviewBar.vue`、`RichEditorMock.vue`、`vite.standalone.config.ts`）**串接時一頁一頁拿掉，不一次刪**（一次刪會讓 23 個檔案編譯失敗）

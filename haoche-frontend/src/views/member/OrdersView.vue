@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import SectionCard from '@/components/common/SectionCard.vue'
 import CarCell from '@/components/car/CarCell.vue'
-import { carById, orders } from '@/mock'
+import { briefById, orders } from '@/mock'
 import { DEPOSIT_RATE, PAYMENT_STATUS } from '@/constants'
 import { formatDateTime, formatPrice } from '@/utils/format'
-// 之後：GET /api/orders。待付款的剩餘時間由 ExpiresAt 計算（之後用計時器更新）
+// 後端（綠界）尚未完成，暫時使用假資料。之後：GET /api/me/orders。待付款的剩餘時間由 ExpiresAt 計算（之後用計時器更新）
 </script>
 
 <template>
@@ -16,7 +16,7 @@ import { formatDateTime, formatPrice } from '@/utils/format'
           <span class="text-gray-400">建立於 {{ formatDateTime(o.createdAt) }}</span>
         </div>
         <div class="p-5 grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
-          <div class="md:col-span-5"><CarCell :car="carById(o.carId)" /></div>
+          <div class="md:col-span-5"><CarCell :car="briefById(o.carId)" /></div>
           <div class="md:col-span-4 grid grid-cols-2 gap-3 text-sm">
             <div><p class="text-xs text-gray-400">訂金</p><p class="font-bold">{{ formatPrice(o.depositAmount) }}</p></div>
             <div><p class="text-xs text-gray-400">{{ o.paymentStatus === 'Paid' ? '付款時間' : '付款方式' }}</p><p class="font-semibold">{{ o.paymentStatus === 'Paid' ? formatDateTime(o.paidAt) : (o.paymentMethod ?? '—') }}</p></div>

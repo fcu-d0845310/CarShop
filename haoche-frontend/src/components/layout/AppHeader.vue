@@ -1,17 +1,22 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { CalendarCheck, ChevronDown, Heart, HandCoins, Car, Receipt, NotebookPen, UserRound, LogIn, LogOut, Menu } from 'lucide-vue-next'
 import BrandLogo from '@/components/common/BrandLogo.vue'
-import { usePreview } from '@/composables/usePreview'
-import { me } from '@/mock'
-
+import { useAuthStore } from '@/stores/auth'
+import { useModalStore } from '@/stores/modal'
+import { useRequireLogin } from '@/composables/useRequireLogin'
 const route = useRoute()
-const { isLoggedIn, state } = usePreview()
-
-// 版面預覽：?state=menu 顯示會員選單、?state=mobilemenu 顯示手機選單
-const showUserMenu = computed(() => state.value === 'menu')
-const showMobileMenu = computed(() => state.value === 'mobilemenu')
+const auth = useAuthStore()
+const modal = useModalStore()
+const requireLogin = useRequireLogin()
+// 導覽列的預約賞車：在彈窗裡選車
+const openBooking = () => {
+  showMobileMenu.value = false
+  requireLogin(() => modal.open('booking'))
+}
+const showUserMenu = ref(false)
+const showMobileMenu = ref(false)
 
 const isHome = computed(() => route.name === 'home')
 const activeTab = computed(() => {
@@ -22,6 +27,11 @@ const activeTab = computed(() => {
   return null
 })
 
+// 換頁或登入狀態改變（含 token 失效自動登出）時關閉選單
+watch([() => route.fullPath, () => auth.isLoggedIn], () => {
+  showUserMenu.value = false
+  showMobileMenu.value = false
+})
 const tabs = [
   { key: 'home', label: '首頁', to: '/' },
   { key: 'cars', label: '車輛列表', to: '/cars' },
@@ -79,39 +89,39 @@ const memberLinks = [
         </nav>
 
         <div class="flex items-center gap-2 sm:gap-3">
-          <button type="button" class="hidden sm:inline-flex items-center gap-2 border border-white/30 hover:border-white hover:bg-white/10 text-white text-sm font-medium px-4 py-2 rounded-full transition-all">
+          <button type="button" @click="openBooking" class="hidden sm:inline-flex items-center gap-2 border border-white/30 hover:border-white hover:bg-white/10 text-white text-sm font-medium px-4 py-2 rounded-full transition-all">
             <CalendarCheck class="w-4 h-4" />
             <span>預約賞車</span>
           </button>
 
-          <button v-if="!isLoggedIn" type="button" class="hidden sm:inline-flex items-center gap-2 bg-brand-accent hover:bg-red-700 text-white text-sm font-semibold px-5 py-2 rounded-full transition-all shadow-sm">
+          <button v-if="!auth.isLoggedIn" @click="modal.open('login')" type="button" class="hidden sm:inline-flex items-center gap-2 bg-brand-accent hover:bg-red-700 text-white text-sm font-semibold px-5 py-2 rounded-full transition-all shadow-sm">
             <LogIn class="w-4 h-4" />
             <span>立即登入</span>
           </button>
 
           <div v-else class="hidden sm:block relative">
-            <button type="button" :aria-expanded="showUserMenu" class="flex items-center gap-2 pl-1 pr-3 py-1 rounded-full bg-white/10 hover:bg-white/15 border border-white/15 text-white text-sm font-medium transition-colors">
-              <span class="w-7 h-7 rounded-full bg-brand-accent flex items-center justify-center text-xs font-bold">{{ me.name.slice(0, 1) }}</span>
-              <span>{{ me.name }}</span>
+            <button type="button" :aria-expanded="showUserMenu" @click="showUserMenu = !showUserMenu" class="flex items-center gap-2 pl-1 pr-3 py-1 rounded-full bg-white/10 hover:bg-white/15 border border-white/15 text-white text-sm font-medium transition-colors">
+              <span class="w-7 h-7 rounded-full bg-brand-accent flex items-center justify-center text-xs font-bold">{{ auth.user?.name.slice(0, 1) }}</span>
+              <span>{{ auth.user?.name }}</span>
               <ChevronDown class="w-4 h-4 text-gray-400" />
             </button>
             <div v-if="showUserMenu" class="absolute right-0 top-full mt-3 w-64 bg-white rounded-2xl shadow-2xl border border-gray-100 py-2 text-sm text-brand-black" role="menu">
               <div class="px-4 pt-2 pb-3 mb-1 border-b border-gray-100">
-                <p class="font-bold">{{ me.name }}</p>
-                <p class="text-xs text-gray-400">{{ me.email }}</p>
+                <p class="font-bold">{{ auth.user?.name }}</p>
+                <p class="text-xs text-gray-400">{{ auth.user?.email }}</p>
               </div>
               <RouterLink v-for="link in memberLinks" :key="link.to" :to="link.to" role="menuitem" class="flex items-center gap-3 px-4 py-2.5 hover:bg-brand-gray">
                 <component :is="link.icon" class="w-4 h-4 text-gray-400" />{{ link.label }}
               </RouterLink>
               <div class="border-t border-gray-100 mt-1 pt-1">
-                <button type="button" role="menuitem" class="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-brand-gray text-gray-600">
+                <button type="button" @click="auth.logout" role="menuitem" class="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-brand-gray text-gray-600">
                   <LogOut class="w-4 h-4 text-gray-400" />登出
                 </button>
               </div>
             </div>
           </div>
 
-          <button type="button" aria-label="開啟選單" class="lg:hidden text-white p-2.5 rounded-lg hover:bg-white/10 transition-colors">
+          <button type="button" aria-label="開啟選單" @click="showMobileMenu = !showMobileMenu" class="lg:hidden text-white p-2.5 rounded-lg hover:bg-white/10 transition-colors">
             <Menu class="w-6 h-6" />
           </button>
         </div>
@@ -136,18 +146,18 @@ const memberLinks = [
           {{ a.label }}
         </RouterLink>
       </div>
-      <div v-if="!isLoggedIn" class="grid grid-cols-2 gap-2 pt-1">
-        <button type="button" class="flex items-center justify-center gap-2 border border-white/30 text-white font-semibold py-3.5 rounded-xl"><CalendarCheck class="w-4 h-4" />預約賞車</button>
-        <button type="button" class="flex items-center justify-center gap-2 bg-brand-accent text-white font-semibold py-3.5 rounded-xl"><LogIn class="w-4 h-4" />立即登入</button>
+      <div v-if="!auth.isLoggedIn" class="grid grid-cols-2 gap-2 pt-1">
+        <button type="button" @click="openBooking" class="flex items-center justify-center gap-2 border border-white/30 text-white font-semibold py-3.5 rounded-xl"><CalendarCheck class="w-4 h-4" />預約賞車</button>
+        <button type="button" @click="modal.open('login')" class="flex items-center justify-center gap-2 bg-brand-accent text-white font-semibold py-3.5 rounded-xl"><LogIn class="w-4 h-4" />立即登入</button>
       </div>
       <div v-else class="pt-1">
-        <p class="px-4 pb-2 text-xs tracking-widest text-gray-500">會員　{{ me.name }}</p>
+        <p class="px-4 pb-2 text-xs tracking-widest text-gray-500">會員　{{ auth.user?.name }}</p>
         <div class="grid grid-cols-2 gap-2">
           <RouterLink v-for="link in memberLinks" :key="link.to" :to="link.to" class="px-4 py-3 rounded-xl bg-white/5 text-sm text-gray-200">{{ link.label }}</RouterLink>
         </div>
         <div class="grid grid-cols-2 gap-2 mt-2">
-          <button type="button" class="flex items-center justify-center gap-2 bg-brand-accent text-white font-semibold py-3.5 rounded-xl"><CalendarCheck class="w-4 h-4" />預約賞車</button>
-          <button type="button" class="py-3.5 rounded-xl border border-white/20 text-gray-300 font-semibold">登出</button>
+          <button type="button" @click="openBooking" class="flex items-center justify-center gap-2 bg-brand-accent text-white font-semibold py-3.5 rounded-xl"><CalendarCheck class="w-4 h-4" />預約賞車</button>
+          <button type="button" @click="auth.logout" class="py-3.5 rounded-xl border border-white/20 text-gray-300 font-semibold">登出</button>
         </div>
       </div>
     </div>

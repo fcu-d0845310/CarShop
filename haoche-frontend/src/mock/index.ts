@@ -1,6 +1,6 @@
 // 暫時的假資料：對應 database/data.sql（不含 CostPrice）。串接 API 後刪除這個資料夾。
 // 車輛照片先用網路示意圖；正式資料是 CarImages 的 /images/seed/car-{Id}-{序號}.png
-import type { Branch, Car, CarStatus, FuelType, Favorite, Member, Offer, Order, PostDetail, PostListItem, Reservation, TradeIn, Transmission, CommentItem } from '@/types'
+import type { Branch, Car, CarBrief, CarStatus, FuelType, Favorite, Member, Offer, Order, PostDetail, PostListItem, Reservation, TradeIn, Transmission, CommentItem } from '@/types'
 
 export const branches: Branch[] = [
   { id: 1, name: '台北內湖店', address: '台北市內湖區瑞光路 168 號', phone: '0227971688' },
@@ -125,5 +125,19 @@ export function getPostDetail(id: number): PostDetail | null {
       c(12601, null, 1010, '蔡宛真', '2026-11-26T01:00:00Z', '家裡有充電樁真的差很多！'),
       c(12602, null, 1011, '鄭凱文', '2026-11-26T02:00:00Z', '請問保險費有比較貴嗎？', [c(12603, 12602, me.id, me.name, '2026-11-26T03:00:00Z', '比油車貴一些，大概多兩三千。')]),
     ] : [],
+  }
+}
+
+// 訂單（後端尚未完成）仍用假資料：假車輛轉成 CarCell 使用的摘要
+export const briefById = (id: number): CarBrief => {
+  const car = carById(id)
+  return {
+    id: car.id,
+    brand: car.brand,
+    model: car.model,
+    productionYear: car.productionYear,
+    sellingPrice: car.sellingPrice,
+    branchName: branchById(car.branchId).name,
+    primaryImageUrl: (car.images.find((i) => i.isPrimary) ?? car.images[0]).imageUrl,
   }
 }
