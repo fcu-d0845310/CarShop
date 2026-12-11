@@ -486,3 +486,8 @@ CarShop/wwwroot/uploads/
 
 # Claude Code 個人設定
 .claude/settings.local.json
+
+# 環境變數與私鑰
+.env.*
+*.pem
+*.key

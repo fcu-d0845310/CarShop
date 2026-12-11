@@ -1,9 +1,11 @@
-using CarShop.Data;
+﻿using CarShop.Data;
 using CarShop.Infrastructure.ErrorHandling;
+using CarShop.Infrastructure.Google;
 using CarShop.Infrastructure.Security;
 using CarShop.Infrastructure.Storage;
 using CarShop.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using System.Text;
@@ -53,15 +55,31 @@ builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationSc
         };
     });
 
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(options =>
+{
+    //要有補填完使用者資料才能通過
+    options.DefaultPolicy = new AuthorizationPolicyBuilder()
+    .RequireAuthenticatedUser() 
+    .RequireClaim("profile_completed","True")
+    .Build();
+
+    //不須補填使用者資料
+    options.AddPolicy(AuthPolicy.AllowIncompleteProfile, policy => policy.RequireAuthenticatedUser());
+});
 
 // JwtHelper 沒有保存每次請求不同的狀態，整個應用程式共用一個即可
 builder.Services.AddSingleton<JwtHelper>();
 builder.Services.AddSingleton<IDHasher>();
 builder.Services.AddSingleton<IDEncryptor>();
 builder.Services.AddSingleton<IFileStorage, LocalFileStorage>();
+// Google 登入流程暫存 state
+builder.Services.AddMemoryCache();
+// Google token 端點與公開金鑰
+builder.Services.AddHttpClient(GoogleOAuthClient.HttpClientName);
+builder.Services.AddSingleton<GoogleOAuthClient>();
 //註冊service
 builder.Services.AddScoped<AuthService>();
+builder.Services.AddScoped<GoogleAuthService>();
 builder.Services.AddScoped<PostService>();
 builder.Services.AddScoped<CarService>();
 builder.Services.AddScoped<BranchService>();
@@ -121,7 +139,7 @@ builder.Services.AddRateLimiter(options =>
 });
 var app = builder.Build();
 
-// ----------中介軟體----------
+// ----------middleware----------
 
 // 自訂例外 → 對應狀態碼；其他未處理的例外500 Problem Details
 app.UseExceptionHandler();

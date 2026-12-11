@@ -74,5 +74,38 @@ namespace CarShop.Services
 
             return _jwtHelper.GenerateToken(user.Id, user.RoleId, user.IsProfileCompleted);
         }
+
+        // Google 會員補填資料，完成後換發 JWT
+        public async Task<TokenResult> CompleteProfileAsync(int userId, CompleteProfileRequest request)
+        {
+            User? user = await _appDbContext.Users.FirstOrDefaultAsync(u => u.Id == userId);
+            if (user == null)
+            {
+                throw new NotFoundException("找不到會員資料");
+            }
+
+            if (user.IsProfileCompleted)
+            {
+                throw new ConflictException("已完成補填資料");
+            }
+
+            string identityNumberHash = _identityHasher.Hash(request.IdentityNumber);
+            if (await _appDbContext.Users.AnyAsync(u => u.IdentityNumberHash == identityNumberHash))
+            {
+                throw new ConflictException("身分證已被註冊過");
+            }
+
+            user.Name = request.Name.Trim();
+            user.Phone = request.Phone.Trim();
+            user.Address = request.Address.Trim();
+            user.IdentityNumber = _idEncryptor.Encrypt(request.IdentityNumber);
+            user.IdentityNumberHash = identityNumberHash;
+            user.PrivacyAgreedAt = DateTime.UtcNow;
+            user.IsProfileCompleted = true;
+
+            await _appDbContext.SaveChangesAsync();
+
+            return _jwtHelper.GenerateToken(user.Id, user.RoleId, user.IsProfileCompleted);
+        }
     }
 }

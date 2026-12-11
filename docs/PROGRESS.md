@@ -1,16 +1,16 @@
 # CarShop 開發進度（給 Claude 接手用）
 
-> 最後更新：2026-12-06
+> 最後更新：2026-12-11
 > 換電腦或使用網頁版 Claude 時，先讀這份檔案，再讀 `CLAUDE.md`、`docs/REQUIREMENTS.md`、`docs/ARCHITECTURE.md`。
 
-## 〇、整體狀態總覽（2026-12-03）
+## 〇、整體狀態總覽（2026-12-11）
 
-- **API 完成 23 支**：Email 註冊／登入、`/api/me`、車輛／品牌／分店、收藏、預約／議價／賣車申請（里程碑 2 全部）、論壇（里程碑 4 全部）
-- **API 未做（都需要串外部服務）**
-  - Google 登入：`google/authorize-url`、`google/callback`、`complete-profile`（加上「未補填 → 403」全域檢查）
+- **API 完成 26 支**：Email 註冊／登入、**Google 登入（authorize-url、callback、complete-profile＋「未補填 → 403」授權原則，2026-12-11）**、`/api/me`、車輛／品牌／分店、收藏、預約／議價／賣車申請（里程碑 2 全部）、論壇（里程碑 4 全部）
+  - Google 登入**尚未用真的 Google 帳號測完整流程**（開發者自己測，測試步驟見第二節）；整合測試（步驟 7）未做
+- **API 未做（需要串外部服務）**
   - 里程碑 3 線上付訂（綠界）：`POST /api/orders`、`GET /api/me/orders`、`GET /api/orders/{orderNo}`、`ecpay/notify`、`ecpay/return`，以及釋放逾時訂單的背景工作
 - **非 API 的收尾**：reCAPTCHA、手機格式（#29）、安全標頭（CSP、nosniff）、測試（目前 6 個）、API 文件（見待辦）
-- **前端（Vue）**：2026-12-04 放進 repo 根目錄 `haoche-frontend/`（Vue 3＋TypeScript＋Vite＋Tailwind＋vue-router）；目前是假資料（`src/mock/`）設計稿，尚未串接 API
+- **前端（Vue）**：2026-12-04 放進 repo 根目錄 `haoche-frontend/`（Vue 3＋TypeScript＋Vite＋Tailwind＋vue-router＋Pinia）；**2026-12-09 已串接所有後端已完成的 API**（commit `72f709a`「完成前後端串接」已 push）。仍是假資料：訂單頁、付訂彈窗、付款結果頁（等後端里程碑 3）；Google 登入前端 2026-12-11 已串接
   - 2026-12-04 決定：HTTP 用 **axios**（攔截器自動帶 JWT）、狀態管理裝 **Pinia**；串接順序：基礎（axios、錯誤處理）→ 論壇唯讀 → 登入 → 論壇寫入 → 發文＋CKEditor 5（`licenseKey: 'GPL'`、SimpleUploadAdapter）
   - 2026-12-04 **已完成並用 curl 測試**：`GET /api/posts` 加 `brand`、`sort`，新增 `GET /api/posts/brands`、`GET /api/me/posts`（`PostService.GetMyPostsAsync`，與 `GetPostsAsync` 分開，分頁與投影各寫一份）
     - `brand`：`p.Car != null && p.Car.Brand == brand`（沒關聯車輛的文章被排除）；下拉選單資料**新增** `GET /api/posts/brands`：文章有關聯到的車輛品牌（含已售出），Distinct、依字母排序
@@ -61,8 +61,11 @@
       - 新增：`api/cars.ts`、`api/member.ts`、`stores/favorites.ts`、`stores/toast.ts`、`composables/useRequireLogin|useLoader|useQueryFilters.ts`、`utils/car.ts`、`ChipGroup`、`AppToast`、`RichEditor`；刪除 `RichEditorMock`
       - 驗證：`npm run build` 通過；無頭 Edge 自動測試未登入與登入流程全部通過
       - 測試帳號 `e2e-test@example.com` 留在開發資料庫，含預約、議價、賣車申請各 1 筆（無刪除 API）；文章／留言／收藏已刪、個資已還原
-      - 教學文件：`docs/前端串接教學.pdf`（每節左觀念右程式碼）
-    - 已知、之後再處理：快速切換篩選的競爭條件（`AbortController`）；`loading` 還沒顯示在畫面上；「共 N 篇」下方的除錯行要刪
+      - 教學文件：前端串接教學 PDF（每節左觀念右程式碼，§0–§12），未放進 repo（開發者自行保存）
+      - 已知限制：預約彈窗與發文的車輛下拉最多 50 台（後端 pageSize 上限）；會員中心選單只有收藏顯示數量；CKEditor 上傳的 token 在編輯器建立時帶入，寫超過 2 小時 token 過期上傳會失敗
+      - 開發者已 commit `72f709a` 並 push（2026-12-09）
+    - **下一步**：開發者手動測 Google 登入（見第二節）→ 步驟 7 整合測試 → 里程碑 3 綠界付訂；完成後再把前端訂單相關的假資料頁換成 API
+    - 已知、之後再處理：快速切換篩選的競爭條件（`AbortController`，尚未做）；論壇列表的 `loading` 仍未顯示在畫面上（其他頁已用 `useLoader` 顯示）；~~「共 N 篇」下方的除錯行~~ 已刪
     - **第 2 課完成**：已完成 `types/index.ts` 的 `PageResult<T>`（camelCase）、`src/api/http.ts`（`axios.create({ baseURL: '/api' })`，token 攔截器第 4 課再加）、`src/api/posts.ts`（`PostQuery`、`getPosts`）；步驟 4 完成：`ForumListView` 用 `onMounted` 呼叫 `getPosts`，`posts`／`totalCount`／`loading` 三個 `ref`，mock 的 `list` 已移除（經 Vite proxy 測試 200）
     - 預覽稿檔案（`mock/`、`usePreview.ts`、`PreviewBar.vue`、`RichEditorMock.vue`、`vite.standalone.config.ts`）**串接時一頁一頁拿掉，不一次刪**（一次刪會讓 23 個檔案編譯失敗）
     - 後端要用 `http` 設定檔啟動（5054），`https` 設定檔會被 `UseHttpsRedirection` 轉走
@@ -95,6 +98,25 @@
 - 6-2 reCAPTCHA：先跳過。待決定：在 Controller 驗證、`Recaptcha:UseFake` 開關、`Recaptcha:Hostname`
 - 步驟 7 測試：TWId／IDHasher／IDEncryptor／JwtHelper 的單元測試、整合測試
 - 之後：`Program.cs` 的 NameClaimType／RoleClaimType；Google 登入要拒絕已被 Local 帳號使用的 Email
+
+**Google 登入（2026-12-10 開始，教學模式：開發者自己寫）**
+- 2026-12-10 曾一度決定取消（前端 Google 按鈕、補填彈窗、文件都改掉），**2026-12-11 開發者改回要做**；因為還沒 commit，已用 `git restore` 還原，程式與 REQUIREMENTS／ARCHITECTURE 回到原本規格
+- 開發者決定：
+  - 未補填資料 → 403 用**授權原則**：`DefaultPolicy` 要求 `profile_completed = "True"`；`GET /api/me`、`complete-profile` 用「只需登入」的原則（名稱常數放 `Infrastructure/Security/AuthPolicy`）
+  - `complete-profile` 欄位：姓名（預填 Google 名字可改）、手機、身分證、地址、同意條款；成功回傳新 JWT
+  - 呼叫 Google（換 token、JWKS）的程式放 `Infrastructure/Google/` 獨立類別（`IHttpClientFactory`）
+- Google Cloud：不用綁卡（略過「免費試用」）；redirect URI `http://localhost:5173/auth/google/callback`；Client ID 放 `appsettings.json`、Client Secret 放 User Secrets `Google:ClientSecret`（開發者自行設定，不貼給 Claude）
+- 步驟：1 Google Cloud 建立 OAuth 用戶端（開發者操作）→ 2 授權原則（2-1 Program.cs＋AuthPolicies、2-2 MeController 例外）→ 3 Google 設定＋authorize-url（state／nonce／PKCE、IMemoryCache）→ 4 callback（換 token、驗 ID Token、找／建會員）→ 5 complete-profile → 6 前端 → 7 整合測試（假的 Google）
+- 進度（2026-12-11）：**步驟 1、2 完成**。步驟 1：同意畫面外部／測試中、測試使用者、3 個非敏感範圍、網頁應用程式用戶端；手寫授權網址測試成功導回 `?code=`。步驟 2：`Infrastructure/Security/AuthPolicy.cs`（常數 `AllowIncompleteProfile`；開發者命名為 `AuthPolicy`，非 `AuthPolicies`）、Program.cs `DefaultPolicy` 要求 `profile_completed = "True"`、MeController 的 `[Authorize]` 移到方法上（GET 寬鬆、PUT 預設）；build 0／0、test 6 過 0 失敗
+- 步驟 3 完成（2026-12-11）：`appsettings.json` 加 `Google:ClientId`／`RedirectUri`；`Infrastructure/Google/PkceHelper.cs`（`CreateRandom` 32 bytes Base64Url、`CreateCodeChallenge` SHA256，已與 Python 比對一致）；`Services/GoogleAuthService.CreateAuthorizeUrl()`（快取 key `google-state:{state}`，value `GoogleLoginState(Nonce, CodeVerifier)`，10 分鐘）；`GET /api/auth/google/authorize-url` 回 `{ url }`，套用 `login` 限流；`AddMemoryCache`。實測回 200、網址參數正確。下一步：步驟 4 callback
+- 步驟 4 完成程式（2026-12-11，開發者要求由 Claude 寫）：`Infrastructure/Google/GoogleOAuthClient.cs`（單例；具名 HttpClient `Google`，整合測試可換假的處理器；`ExchangeCodeAsync` 換 ID Token、`ValidateIdTokenAsync` 用 `ConfigurationManager` 取 JWKS 驗簽章／iss／aud／exp，再比對 nonce、email_verified）；`GoogleAuthService.LoginWithCodeAsync`（state 取出即刪 → 換 token → 驗證 → 以 sub 找會員；沒有且 Email 已存在 → 409；否則建立 `IsProfileCompleted = false`，名字缺時用 Email @ 前段、截 50 字）；`POST /api/auth/google/callback`（`login` 限流）；`Dtos/Auth/GoogleCallbackRequest`。已測：不存在的 state → 400、缺欄位 → 400。**未測**：真實 Google 完整流程（需開發者用瀏覽器登入；開發者要求需要密鑰的測試先不做）
+- 步驟 5 完成程式（2026-12-11，Claude 寫）：`POST /api/auth/complete-profile`（`AllowIncompleteProfile` 原則）；`Dtos/Auth/CompleteProfileRequest`（姓名、手機、身分證 `TWId`、地址、`AgreePrivacy` 必須 true，驗證同註冊）；`AuthService.CompleteProfileAsync`：找不到 404、已補填 409、身分證雜湊重複 409，寫入加密身分證＋雜湊、`PrivacyAgreedAt`、`IsProfileCompleted = true`，回傳新的 JWT。已測：未登入 → 401。**未測**：未補填會員的成功流程與 409（需要 Google 會員，等完整流程或步驟 7 整合測試）
+- 步驟 6 前端完成（2026-12-11，Claude 寫；**開發者自己測試**）：`api/auth.ts` 加 `getGoogleAuthorizeUrl`、`googleCallback`、`completeProfile`；auth store 加 `googleLogin`、`completeProfile`（都走 `saveToken`）；`AuthModal` 的 Google 按鈕：取網址 → `sessionStorage.googleReturnTo` 記目前頁 → 導向 Google；新頁 `views/GoogleCallbackView.vue`（路由 `/auth/google/callback`，樣式同付款結果頁；處理 `?error` 取消、缺參數、後端錯誤，成功後導回原頁，只接受 `/` 開頭的站內路徑）；`CompleteProfileModal` 串接 API（規則同註冊，名字帶入 Google 名字，✕ 關閉＝登出），`ModalHost` 改成 `auth.user?.isProfileCompleted === false` 時自動開啟。`npm run build` 通過
+- 已決定（2026-12-11）：原則失敗的 403 **維持空 body**（選項 A）；前端看 JWT／`GET /api/me` 的補填狀態主動跳補填彈窗，403 只是防繞過的保險。不加 `UseStatusCodePages`
+- **目前狀態（2026-12-11）**：步驟 1–6 完成（2、3 開發者寫；4、5、6 開發者要求 Claude 寫）。**接下來**：
+  - 開發者手動測試（後端＋`npm run dev` 都要開）：Google 登入 → 補填彈窗 → 格式錯誤 → 身分證重複 409 → 補填成功 → 登出再登入不再跳彈窗 → Google 按取消 → 用已 Email 註冊的 Gmail 登入顯示 409 → 補填彈窗按 ✕ 登出。只有 Google Cloud「測試使用者」裡的帳號能登入
+  - 步驟 7 整合測試：把具名 HttpClient `Google` 換成假的處理器，模擬 token 端點與 JWKS（自己產生 RSA 金鑰簽假的 ID Token）
+- 已知限制：同一個 state 幾乎同時送兩次可能都通過快取檢查，但 Google 的 code 只能換一次，第二個會在換 token 時失敗
 
 ## 二之一、車輛瀏覽（API 完成並用 curl 測試）
 
@@ -179,7 +201,7 @@
 - `POST /api/reservations` 回傳新的 Id（同論壇發文）
 - `GET /api/me/reservations`：id、reservationDate、status、createdAt、carId、品牌、車型、年份、carStatus（查詢時 JOIN 取車輛目前狀態，不另存、不排程）、主圖、分店名稱、地址；Sold 的車照樣列出；依 CreatedAt 新到舊；不分頁
 - `ReservationController` 放兩支：`POST /api/reservations`、`[HttpGet("/api/me/reservations")]`（絕對路由）
-- 「未補填 → 403」全域檢查延後到做 Google 登入時
+- 「未補填 → 403」全域檢查延後到做 Google 登入時（進行中，用授權原則）
 - **不檢查時段重疊**：不同會員預約同一台車、同一時間都會成功，第一版由後台人工處理（預約定位是「申請、審核中」）
   - 之後做後台時再考慮：加入「已確認」狀態（改 `CK_Reservations_Status`，不需重新 scaffold，因為 scaffold 不讀 CHECK 約束）、改成固定時段（要改 REQUIREMENTS #10）、查詢已占用時段的 API、前端反灰；後端只和「已確認」的預約比對
 - 時間範圍寫成常數 `ReservationService.MinHoursAhead`、`MaxDaysAhead`
@@ -272,10 +294,16 @@
 
 ## 五、待辦
 
+- **清除開發資料庫的測試資料**：測試帳號 `e2e-test@example.com`（預約、議價、賣車申請各 1 筆）與 `uploads/2026/12/` 下的 1×1 測試圖片
+- 前端待手動測：註冊成功與 409（Email 重複）；登入後的留言回覆／編輯／刪除已由自動測試確認
+- 前端預覽稿已清除（2026-12-11）：刪除 `usePreview.ts`、`PreviewBar.vue`、`vite.standalone.config.ts`、`build:preview` 指令與 `vite-plugin-singlefile`、假的 reCAPTCHA 勾選框 `RecaptchaMock.vue`、只給假資料用的型別（Branch、Car、Member…）與 `carTitle`／`primaryImage`／`depositOf`；`src/mock/` 只剩訂單假資料（`OrdersView`、`PaymentResultView` 使用，綠界完成後刪除）；前端 README 改成目前狀態
 - `Program.cs` 被刪掉的兩段註解（DbContext、JwtBearer「延後讀取設定，整合測試的覆寫才會生效」）建議加回來
 - **安全標頭尚未設定**：REQUIREMENTS／ARCHITECTURE 要求 CSP；上傳的圖片只檢查開頭位元組，建議一併加 `X-Content-Type-Options: nosniff`（待討論）
 - **手機格式（REQUIREMENTS 第 9 節 #29）**：只存數字、10 碼、`09` 開頭；收到連字號或空白先移除再驗證。註冊與 `PUT /api/me` 都要改（里程碑 2 告一段落後處理）
-- 里程碑 1 的未完成項目（見第二節）：Google 登入（含 complete-profile）、reCAPTCHA、測試（含 IDMasker 單元測試）
+- 里程碑 1 的未完成項目（見第二節）：Google 登入（程式完成，待手動測與整合測試）、reCAPTCHA（前端假的勾選框已移除，做的時候要重新加元件）、測試（含 IDMasker 單元測試）
+- **推上 GitHub 前的隱私檢查（2026-12-11）**：掃描要推的檔案與全部 13 個 commit 歷史，沒有密鑰、連線字串、token、真實個資；Google Client ID 在 `appsettings.json` 是公開資訊。repo 是 **public**，commit 作者 Email 是開發者的個人 Gmail（網頁不顯示，但 API 或 commit 網址加 `.patch` 看得到）；建議之後改用 GitHub noreply 信箱（開發者決定中）。`CarShop.Tests` 的 `TestJwtKey` 是測試專用，開發者需自行確認正式 `Jwt:Key` 不同
+- `.gitignore` 已補（2026-12-11）：`.env.*`、`*.pem`、`*.key`；原本已排除 `.env`、`*.pfx`、`*.user`、`bin/`、`obj/`、`.vs/`、`node_modules/`、`dist/`、`wwwroot/uploads/`
+- **換電腦時要重設的 User Secrets**：`ConnectionStrings:Default`、`ConnectionStrings:Test`、`Jwt:Key`、`Security:IdentityAesKey`、`Security:IdentityHmacKey`、`Google:ClientSecret`。**兩把 Security 金鑰必須備份**，換掉會讓資料庫裡的身分證無法解密、重複檢查失效
 - 整合測試要補：車輛瀏覽、收藏中與 Sold／Reserved 有關的情況
 - ~~CORS~~ **已設定（2026-12-04）**：`Program.cs` 的 `AddDefaultPolicy`＋`app.UseCors()`（在 `UseAuthentication` 之前）；網址讀 `Cors:AllowedOrigins`（`appsettings.json` 空陣列、`appsettings.Development.json` 是 `http://localhost:5173`，正式環境部署時用環境變數 `Cors__AllowedOrigins__0` 補）；只允許 `Authorization`、`Content-Type` 標頭與 GET／POST／PUT／DELETE；Expose `Retry-After`；不開 `AllowCredentials`（不用 Cookie，不需防 CSRF）。開發時走 Vite proxy 不會用到；curl 已驗證允許／不允許的網址
 - **API 文件**：`REQUIREMENTS.md` 第 7 節只有端點清單且部分過時（`/api/cars`、`/api/posts` 沒列 keyword／pageSize；第 9 節 #6「論壇第一版不做刪除」與已完成的 DELETE 不一致）；Swagger（`/swagger`）沒有說明、回應碼、JWT 授權按鈕；request／response／錯誤碼散在本檔各節（待討論）

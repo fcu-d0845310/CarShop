@@ -1,6 +1,3 @@
-import type { Car } from '@/types'
-import { DEPOSIT_RATE } from '@/constants'
-
 // 後端回傳 UTC（ISO 8601），一律以台灣時間顯示
 const tz = 'Asia/Taipei'
 const dateTimeFmt = new Intl.DateTimeFormat('zh-TW', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })
@@ -31,7 +28,4 @@ export function formatPhone(d: string) {
   return d
 }
 
-export const carTitle = (car: Car) => `${car.brand} ${car.model}`
-export const primaryImage = (car: Car) => (car.images.find((i) => i.isPrimary) ?? car.images[0]).imageUrl
-export const depositOf = (car: Car) => Math.round(car.sellingPrice * DEPOSIT_RATE) // 只供顯示，實際由後端計算
 export const carNo = (id: number) => `#${String(id).padStart(4, '0')}`

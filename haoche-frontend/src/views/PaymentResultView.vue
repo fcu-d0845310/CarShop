@@ -1,18 +1,17 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { CircleCheck, CircleX, Loader } from 'lucide-vue-next'
-import { carById, me, orders } from '@/mock'
-import { carTitle, formatDateTime, formatPrice } from '@/utils/format'
-import { usePreview } from '@/composables/usePreview'
+import { briefById, orders } from '@/mock'
+import { formatDateTime, formatPrice } from '@/utils/format'
+import { useAuthStore } from '@/stores/auth'
 
-// 綠界付款後導回的頁面。之後改成用網址上的訂單編號呼叫 GET /api/orders/{orderNo}
-// 版面預覽：?state=pending 付款確認中、?state=failed 付款失敗
-const { state } = usePreview()
+// 綠界付款後導回的頁面。後端尚未完成，暫時顯示假訂單；之後改成用網址上的訂單編號呼叫 GET /api/orders/{orderNo}
+const auth = useAuthStore()
 const order = orders[1]
-const car = carById(order.carId)
-const result = computed(() => (state.value === 'pending' ? 'pending' : state.value === 'failed' ? 'failed' : 'paid'))
+const car = briefById(order.carId)
+const result = computed(() => (order.paymentStatus === 'Paid' ? 'paid' : order.paymentStatus === 'Pending' ? 'pending' : 'failed'))
 const view = computed(() => ({
-  paid: { icon: CircleCheck, cls: 'bg-emerald-50 text-emerald-600', title: '付款成功', desc: `車輛已為你保留，付款確認信已寄到 ${me.email}。` },
+  paid: { icon: CircleCheck, cls: 'bg-emerald-50 text-emerald-600', title: '付款成功', desc: `車輛已為你保留，付款確認信已寄到 ${auth.user?.email ?? '你的 Email'}。` },
   pending: { icon: Loader, cls: 'bg-amber-50 text-amber-600', title: '付款確認中', desc: '我們正在等待綠界的付款結果，請稍候重新整理。' },
   failed: { icon: CircleX, cls: 'bg-red-50 text-brand-accent', title: '付款沒有完成', desc: '這筆訂單已取消，車輛已重新上架。' },
 }[result.value]))
@@ -27,7 +26,7 @@ const view = computed(() => ({
         <p class="text-sm text-gray-500 mt-2">{{ view.desc }}</p>
         <dl class="mt-8 rounded-2xl border border-gray-200 divide-y divide-gray-100 text-sm text-left">
           <div class="flex justify-between gap-4 px-5 py-3.5"><dt class="text-gray-500">訂單編號</dt><dd class="font-mono font-semibold">{{ order.orderNo }}</dd></div>
-          <div class="flex justify-between gap-4 px-5 py-3.5"><dt class="text-gray-500">車輛</dt><dd class="font-semibold text-right">{{ carTitle(car) }}</dd></div>
+          <div class="flex justify-between gap-4 px-5 py-3.5"><dt class="text-gray-500">車輛</dt><dd class="font-semibold text-right">{{ car.brand }} {{ car.model }}</dd></div>
           <div class="flex justify-between gap-4 px-5 py-3.5"><dt class="text-gray-500">訂金</dt><dd class="font-semibold">{{ formatPrice(order.depositAmount) }}</dd></div>
           <template v-if="result === 'paid'">
             <div class="flex justify-between gap-4 px-5 py-3.5"><dt class="text-gray-500">付款方式</dt><dd class="font-semibold">{{ order.paymentMethod }}</dd></div>

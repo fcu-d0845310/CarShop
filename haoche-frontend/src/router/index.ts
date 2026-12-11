@@ -1,4 +1,4 @@
-import { createRouter, createWebHashHistory, createWebHistory, type RouteRecordRaw } from 'vue-router'
+import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import HomeView from '@/views/HomeView.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useModalStore } from '@/stores/modal'
@@ -27,13 +27,13 @@ const routes: RouteRecordRaw[] = [
       { path: 'posts', name: 'member-posts', component: () => import('@/views/member/MyPostsView.vue'), meta: { title: '我的文章' } },
     ],
   },
+  { path: '/auth/google/callback', name: 'google-callback', component: () => import('@/views/GoogleCallbackView.vue') },
   { path: '/payment/result', name: 'payment-result', component: () => import('@/views/PaymentResultView.vue') },
   { path: '/:pathMatch(.*)*', name: 'not-found', component: () => import('@/views/NotFoundView.vue') },
 ]
 
 const router = createRouter({
-  // standalone（單一 HTML 預覽檔）用 hash 模式，直接開檔案也能切換頁面
-  history: import.meta.env.MODE === 'standalone' ? createWebHashHistory() : createWebHistory(),
+  history: createWebHistory(),
   routes,
   scrollBehavior: (to) => (to.hash ? { el: to.hash, behavior: 'smooth' } : { top: 0 }),
 })

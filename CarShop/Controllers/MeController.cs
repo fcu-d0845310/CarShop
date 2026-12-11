@@ -1,14 +1,14 @@
 ﻿using CarShop.Dtos.Me;
+using CarShop.Infrastructure.Security;
 using CarShop.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
-
 namespace CarShop.Controllers
 {
     [Route("api/me")]
     [ApiController]
-    [Authorize]
+    
     public class MeController : ControllerBase
     {
         private readonly MeService _meService;
@@ -18,6 +18,7 @@ namespace CarShop.Controllers
         }
 
         [HttpGet]
+        [Authorize(Policy = AuthPolicy.AllowIncompleteProfile)]
         public async Task<IActionResult> GetProfile()
         {
             Claim claim = User.FindFirst("sub")!;
@@ -27,6 +28,7 @@ namespace CarShop.Controllers
         }
 
         [HttpPut]
+        [Authorize]
         public async Task<IActionResult> UpdateProfile([FromBody] UpdateMeRequest updateMeRequest)
         {
             Claim claim = User.FindFirst("sub")!;

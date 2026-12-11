@@ -3,11 +3,12 @@ import BaseModal from '@/components/common/BaseModal.vue'
 import BrandLogo from '@/components/common/BrandLogo.vue'
 import AlertBox from '@/components/common/AlertBox.vue'
 import GoogleIcon from './GoogleIcon.vue'
-import RecaptchaMock from './RecaptchaMock.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useModalStore } from '@/stores/modal'
 import { reactive, ref, watch } from 'vue'
 import { getErrorMessage, getFieldErrors } from '@/api/errors'
+import { getGoogleAuthorizeUrl } from '@/api/auth'
+import { useRoute } from 'vue-router'
 import type { RegisterRequest } from '@/types'
 // 登入與註冊共用一個彈窗，用上方的分頁切換
 const props = defineProps<{ open: boolean; tab: 'login' | 'register'; reason?: string }>()
@@ -82,9 +83,30 @@ async function submitRegister(){
   }
 }
 
+// Google 登入：記下目前頁面，導向 Google，登入完由 /auth/google/callback 接手
+const route = useRoute()
+const googleLoading = ref(false)
+
+async function loginWithGoogle(){
+  errorMessage.value = ""
+  registerError.value = ""
+  googleLoading.value = true
+  try {
+    const url = await getGoogleAuthorizeUrl()
+    sessionStorage.setItem("googleReturnTo", route.fullPath)
+    window.location.href = url
+  } catch (e) {
+    const message = getErrorMessage(e)
+    if (props.tab === 'login') errorMessage.value = message
+    else registerError.value = message
+    googleLoading.value = false
+  }
+}
+
 // 打開彈窗時清空表單；切換分頁時清掉錯誤訊息
 watch(() => props.open, (open) => {
   if (!open) return
+  googleLoading.value = false
   email.value = ""
   password.value = ""
   Object.assign(form, emptyForm())
@@ -121,7 +143,6 @@ watch(() => [props.open, props.tab], () => {
         <label for="login-password" class="form-label">密碼</label>
         <input id="login-password" v-model="password" type="password" autocomplete="current-password" placeholder="請輸入密碼" class="form-input" />
       </div>
-      <RecaptchaMock />
       <button type="submit" class="w-full py-3.5 rounded-xl bg-brand-accent hover:bg-red-700 text-white font-bold text-sm transition-colors shadow-sm">登入</button>
       <p class="text-[11px] text-gray-400 text-center">嘗試次數過多時，請稍候一分鐘再試。</p>
     </form>
@@ -170,13 +191,12 @@ watch(() => [props.open, props.tab], () => {
         </label>
         <p v-if="fieldErrors.agreePrivacy" class="form-error">{{ fieldErrors.agreePrivacy }}</p>
       </div>
-      <RecaptchaMock />
       <button type="submit" class="w-full py-3.5 rounded-xl bg-brand-accent hover:bg-red-700 text-white font-bold text-sm transition-colors shadow-sm">建立帳號</button>
     </form>
 
     <div class="flex items-center gap-3 my-5 text-xs text-gray-400"><span class="flex-1 h-px bg-gray-200"></span>或<span class="flex-1 h-px bg-gray-200"></span></div>
-    <button type="button" class="w-full flex items-center justify-center gap-3 py-3 rounded-xl border border-gray-300 hover:bg-brand-gray text-sm font-semibold transition-colors">
-      <GoogleIcon />使用 Google 帳號{{ tab === 'login' ? '登入' : '註冊' }}
+    <button type="button" @click="loginWithGoogle" :disabled="googleLoading" class="w-full flex items-center justify-center gap-3 py-3 rounded-xl border border-gray-300 hover:bg-brand-gray disabled:opacity-60 text-sm font-semibold transition-colors">
+      <GoogleIcon />{{ googleLoading ? '前往 Google…' : `使用 Google 帳號${tab === 'login' ? '登入' : '註冊'}` }}
     </button>
     <p class="text-sm text-gray-500 text-center mt-6">
       {{ tab === 'login' ? '還沒有帳號？' : '已經有帳號了？' }}

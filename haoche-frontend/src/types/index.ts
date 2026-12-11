@@ -6,63 +6,6 @@ export type Transmission = 'Manual' | 'Automatic'
 export type PostCategory = 'Question' | 'Review' | 'Discussion' | 'Maintenance'
 export type PaymentStatus = 'Pending' | 'Paid' | 'Failed' | 'Expired'
 
-export interface Branch {
-  id: number
-  name: string
-  address: string
-  phone: string // 只存數字，顯示時用 formatPhone 加連字號
-}
-
-export interface CarImage {
-  imageUrl: string
-  isPrimary: boolean
-}
-
-// 前台 API 絕不回傳 CostPrice
-export interface Car {
-  id: number
-  branchId: number
-  brand: string
-  model: string
-  color: string
-  productionYear: number
-  mileage: number
-  displacement: number // 電動車為 0，顯示「不適用」
-  fuelType: FuelType
-  transmission: Transmission
-  seats: number
-  sellingPrice: number
-  status: CarStatus
-  description: string
-  images: CarImage[]
-  createdAt: string
-}
-
-export interface Member {
-  id: number
-  email: string
-  name: string
-  phone: string
-  identityNumberMasked: string
-  address: string
-  authProvider: 'Local' | 'Google'
-  createdAt: string
-}
-
-export interface Favorite { carId: number; createdAt: string }
-export interface Reservation { id: number; carId: number; reservationDate: string; status: 'Pending'; createdAt: string }
-export interface Offer { id: number; carId: number; offerPrice: number; status: 'Pending'; createdAt: string }
-export interface TradeIn {
-  id: number
-  brand: string
-  model: string
-  productionYear: number
-  mileage: number
-  expectedPrice: number
-  status: 'Pending'
-  imageUrls: string[]
-  createdAt: string
-}
 export interface Order {
   orderNo: string
   carId: number
@@ -122,6 +65,20 @@ export interface LoginRequest{
 export interface RegisterRequest{
   email:string
   password:string
+  name:string
+  phone:string
+  identityNumber:string
+  address:string
+  agreePrivacy:boolean
+}
+
+export interface GoogleCallbackRequest{
+  code:string
+  state:string
+}
+
+// 對應後端 CompleteProfileRequest
+export interface CompleteProfileRequest{
   name:string
   phone:string
   identityNumber:string

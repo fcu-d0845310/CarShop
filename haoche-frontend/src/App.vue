@@ -1,13 +1,11 @@
 <script setup lang="ts">
 import AppHeader from '@/components/layout/AppHeader.vue'
 import AppFooter from '@/components/layout/AppFooter.vue'
-import PreviewBar from '@/components/layout/PreviewBar.vue'
 import ModalHost from '@/components/modals/ModalHost.vue'
 import AppToast from '@/components/common/AppToast.vue'
 import { onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from './stores/auth'
-const isStandalone = import.meta.env.MODE === 'standalone'
 
 const auth = useAuthStore()
 
@@ -29,7 +27,6 @@ watch(() => auth.isLoggedIn, (loggedIn) => {
 </script>
 
 <template>
-  <PreviewBar v-if="isStandalone" />
   <AppHeader />
   <RouterView />
   <AppFooter />
